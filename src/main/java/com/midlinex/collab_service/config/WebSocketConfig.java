@@ -28,7 +28,9 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
         // Register STOMP endpoint with SockJS fallback
         registry.addEndpoint("/ws")
                 .setAllowedOriginPatterns("*") // Use patterns for better CORS handling
-                .withSockJS();
+                .withSockJS()
+                .setHeartbeatTime(25000) // Set heartbeat to 25 seconds
+                .setDisconnectDelay(5000); // Set disconnect delay to 5 seconds
         
         // Also register without SockJS for native WebSocket support
         registry.addEndpoint("/ws")

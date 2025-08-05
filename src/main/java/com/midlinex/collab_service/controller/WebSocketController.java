@@ -34,10 +34,24 @@ public class WebSocketController {
     @MessageMapping("/chat.sendMessage")
     public void sendMessage(@Payload ChatMessage chatMessage, SimpMessageHeaderAccessor headerAccessor) {
         try {
+            // Validate incoming message
+            if (chatMessage == null) {
+                log.error("Received null chat message");
+                return;
+            }
+
+            log.debug("Received message: {}", chatMessage);
+
             // Get user from session
             String userId = getUserIdFromSession(headerAccessor);
             if (userId == null) {
                 log.error("User not authenticated");
+                return;
+            }
+
+            // Validate message content
+            if (chatMessage.getContent() == null || chatMessage.getContent().trim().isEmpty()) {
+                log.error("Message content is empty");
                 return;
             }
 
@@ -56,10 +70,10 @@ public class WebSocketController {
             // Send to Kafka for processing and broadcasting
             kafkaProducerService.sendChatMessage(savedMessage);
 
-            log.info("Message sent: {}", savedMessage.getId());
+            log.info("Message sent successfully: {}", savedMessage.getId());
 
         } catch (Exception e) {
-            log.error("Error sending message", e);
+            log.error("Error sending message: {}", e.getMessage(), e);
         }
     }
 
@@ -125,9 +139,11 @@ public class WebSocketController {
                 return null;
             }
 
-            // Store username in session
-            headerAccessor.getSessionAttributes().put("username", userStatus.username());
-            headerAccessor.getSessionAttributes().put("userId", userId);
+            // Store username in session (with null check)
+            if (headerAccessor.getSessionAttributes() != null) {
+                headerAccessor.getSessionAttributes().put("username", userStatus.username());
+                headerAccessor.getSessionAttributes().put("userId", userId);
+            }
 
             // Broadcast user online status
             kafkaConsumerService.broadcastUserStatus(userId, "ONLINE");
@@ -221,9 +237,11 @@ public class WebSocketController {
      */
     private String getUserIdFromSession(SimpMessageHeaderAccessor headerAccessor) {
         // Try to get from session attributes first
-        Object userId = headerAccessor.getSessionAttributes().get("userId");
-        if (userId != null) {
-            return userId.toString();
+        if (headerAccessor.getSessionAttributes() != null) {
+            Object userId = headerAccessor.getSessionAttributes().get("userId");
+            if (userId != null) {
+                return userId.toString();
+            }
         }
 
         // Try to get from Principal

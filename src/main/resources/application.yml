@@ -64,7 +64,7 @@ security:
     key-size: 256
     
 server:
-  port: 9000
+  port: 8090
 
 # Actuator Configuration
 management:
