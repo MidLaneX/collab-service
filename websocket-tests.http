@@ -1,0 +1,86 @@
+### WebSocket Connection Test
+# Install httpYac extension first, then you can run these tests
+
+### Connect to WebSocket
+WEBSOCKET ws://localhost:8090/ws
+# Wait for connection...
+
+### Send Connect User Message
+SEND
+Content-Type: application/json
+Destination: /app/chat.addUser
+
+{
+  "username": "testuser1",
+  "status": "ONLINE"
+}
+
+### Send Private Message
+SEND
+Content-Type: application/json
+Destination: /app/chat.sendMessage
+
+{
+  "senderId": "testuser1",
+  "senderName": "Test User 1",
+  "content": "Hello from WebSocket test!",
+  "type": "TEXT",
+  "chatType": "PRIVATE",
+  "recipientId": "testuser2"
+}
+
+### Send Group Message
+SEND
+Content-Type: application/json
+Destination: /app/chat.sendMessage
+
+{
+  "senderId": "testuser1",
+  "senderName": "Test User 1",
+  "content": "Hello group!",
+  "type": "TEXT",
+  "chatType": "GROUP",
+  "groupId": "testgroup1"
+}
+
+### Send Typing Indicator
+SEND
+Content-Type: application/json
+Destination: /app/chat.typing
+
+{
+  "chatId": "testuser1:testuser2",
+  "chatType": "PRIVATE",
+  "isTyping": true
+}
+
+### Mark Message as Read
+SEND
+Content-Type: application/json
+Destination: /app/chat.markAsRead
+
+{
+  "messageId": "some-message-id",
+  "chatId": "testuser1:testuser2",
+  "chatType": "PRIVATE"
+}
+
+### Join Group
+SEND
+Content-Type: application/json
+Destination: /app/chat.joinGroup
+
+{
+  "groupId": "testgroup1",
+  "username": "testuser1"
+}
+
+### Leave Group
+SEND
+Content-Type: application/json
+Destination: /app/chat.leaveGroup
+
+{
+  "groupId": "testgroup1",
+  "username": "testuser1"
+}
