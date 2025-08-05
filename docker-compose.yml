@@ -1,0 +1,114 @@
+version: '3.8'
+
+services:
+  # PostgreSQL Database
+  postgres:
+    image: postgres:13
+    container_name: collab_postgres
+    environment:
+      POSTGRES_DB: collab
+      POSTGRES_USER: user
+      POSTGRES_PASSWORD: pass
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      - collab_network
+
+  # Zookeeper for Kafka
+  zookeeper:
+    image: confluentinc/cp-zookeeper:7.4.0
+    container_name: collab_zookeeper
+    environment:
+      ZOOKEEPER_CLIENT_PORT: 2181
+      ZOOKEEPER_TICK_TIME: 2000
+    ports:
+      - "2181:2181"
+    networks:
+      - collab_network
+
+  # Kafka
+  kafka:
+    image: confluentinc/cp-kafka:7.4.0
+    container_name: collab_kafka
+    depends_on:
+      - zookeeper
+    ports:
+      - "9092:9092"
+    environment:
+      KAFKA_BROKER_ID: 1
+      KAFKA_ZOOKEEPER_CONNECT: zookeeper:2181
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://localhost:9092
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+    networks:
+      - collab_network
+
+  # Kafka UI (Optional - for monitoring)
+  kafka-ui:
+    image: provectuslabs/kafka-ui:latest
+    container_name: collab_kafka_ui
+    depends_on:
+      - kafka
+    ports:
+      - "8081:8080"
+    environment:
+      KAFKA_CLUSTERS_0_NAME: local
+      KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS: kafka:9092
+    networks:
+      - collab_network
+
+  # Spring Boot Application
+  app:
+    build: .
+    container_name: collab_service
+    depends_on:
+      - postgres
+      - kafka
+    ports:
+      - "8080:8080"
+    environment:
+      # Database Configuration
+      DB_USERNAME: collab_user
+      DB_PASSWORD: collab_password
+      
+      # Kafka Configuration
+      KAFKA_SERVERS: kafka:9092
+      
+      # Cloudflare R2 Configuration (update with your values)
+      R2_ENDPOINT: https://your-account-id.r2.cloudflarestorage.com
+      R2_ACCESS_KEY: your-access-key
+      R2_SECRET_KEY: your-secret-key
+      R2_BUCKET_NAME: collab-files
+      R2_REGION: auto
+      
+      # Spring Profile
+      SPRING_PROFILES_ACTIVE: docker
+    volumes:
+      - app_logs:/app/logs
+    networks:
+      - collab_network
+    restart: unless-stopped
+
+  # Redis (Optional - for session management/caching)
+  redis:
+    image: redis:7-alpine
+    container_name: collab_redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    networks:
+      - collab_network
+    restart: unless-stopped
+
+volumes:
+  postgres_data:
+  redis_data:
+  app_logs:
+
+networks:
+  collab_network:
+    driver: bridge

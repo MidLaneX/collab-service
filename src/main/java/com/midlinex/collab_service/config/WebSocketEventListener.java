@@ -1,0 +1,61 @@
+package com.midlinex.collab_service.config;
+
+import org.springframework.context.event.EventListener;
+import org.springframework.messaging.simp.stomp.StompHeaderAccessor;
+import org.springframework.stereotype.Component;
+import org.springframework.web.socket.messaging.SessionConnectEvent;
+import org.springframework.web.socket.messaging.SessionDisconnectEvent;
+
+import com.midlinex.collab_service.kafka.KafkaConsumerService;
+
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+
+@Component
+@RequiredArgsConstructor
+@Slf4j
+public class WebSocketEventListener {
+
+    private final KafkaConsumerService kafkaConsumerService;
+
+    @EventListener
+    public void handleWebSocketConnectListener(SessionConnectEvent event) {
+        StompHeaderAccessor headerAccessor = StompHeaderAccessor.wrap(event.getMessage());
+        String sessionId = headerAccessor.getSessionId();
+        
+        log.info("Received a new WebSocket connection. Session ID: {}", sessionId);
+        
+        // You can add authentication logic here
+        // For now, we'll use session ID as user identifier
+        String userId = "user_" + (sessionId != null ? sessionId.substring(0, 8) : "unknown");
+        
+        // Store user info in session attributes
+        if (headerAccessor.getSessionAttributes() != null) {
+            headerAccessor.getSessionAttributes().put("userId", userId);
+        }
+    }
+
+    @EventListener
+    public void handleWebSocketDisconnectListener(SessionDisconnectEvent event) {
+        StompHeaderAccessor headerAccessor = StompHeaderAccessor.wrap(event.getMessage());
+        
+        String username = null;
+        String userId = null;
+        
+        if (headerAccessor.getSessionAttributes() != null) {
+            username = (String) headerAccessor.getSessionAttributes().get("username");
+            userId = (String) headerAccessor.getSessionAttributes().get("userId");
+        }
+        
+        if (username != null) {
+            log.info("User {} disconnected. Session ID: {}", username, headerAccessor.getSessionId());
+            
+            // Broadcast user offline status
+            if (userId != null) {
+                kafkaConsumerService.broadcastUserStatus(userId, "OFFLINE");
+            }
+        } else {
+            log.info("Anonymous user disconnected. Session ID: {}", headerAccessor.getSessionId());
+        }
+    }
+}

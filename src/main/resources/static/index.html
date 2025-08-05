@@ -1,0 +1,465 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Collab Service Chat</title>
+    <script src="https://cdn.jsdelivr.net/npm/@stomp/stompjs@7.0.0/bundles/stomp.umd.min.js"></script>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 800px;
+            margin: 0 auto;
+            padding: 20px;
+            background-color: #f5f5f5;
+        }
+        .container {
+            background: white;
+            border-radius: 10px;
+            padding: 20px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+        }
+        .chat-header {
+            text-align: center;
+            color: #333;
+            margin-bottom: 20px;
+        }
+        .connection-status {
+            padding: 10px;
+            border-radius: 5px;
+            margin-bottom: 20px;
+            text-align: center;
+            font-weight: bold;
+        }
+        .connected { background-color: #d4edda; color: #155724; }
+        .disconnected { background-color: #f8d7da; color: #721c24; }
+        .chat-controls {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 20px;
+            flex-wrap: wrap;
+        }
+        .chat-controls input, .chat-controls button {
+            padding: 8px 12px;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+        }
+        .chat-controls button {
+            background-color: #007bff;
+            color: white;
+            cursor: pointer;
+        }
+        .chat-controls button:hover {
+            background-color: #0056b3;
+        }
+        .chat-controls button:disabled {
+            background-color: #6c757d;
+            cursor: not-allowed;
+        }
+        .message-area {
+            height: 400px;
+            overflow-y: auto;
+            border: 1px solid #ddd;
+            padding: 15px;
+            margin-bottom: 20px;
+            background-color: #fafafa;
+            border-radius: 5px;
+        }
+        .message {
+            margin-bottom: 15px;
+            padding: 10px;
+            border-radius: 8px;
+            max-width: 70%;
+        }
+        .message.sent {
+            background-color: #007bff;
+            color: white;
+            margin-left: auto;
+        }
+        .message.received {
+            background-color: #e9ecef;
+            color: #333;
+        }
+        .message.system {
+            background-color: #fff3cd;
+            color: #856404;
+            text-align: center;
+            max-width: 100%;
+        }
+        .message-header {
+            font-size: 0.8em;
+            opacity: 0.7;
+            margin-bottom: 5px;
+        }
+        .message-input {
+            display: flex;
+            gap: 10px;
+        }
+        .message-input input {
+            flex: 1;
+            padding: 10px;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+        }
+        .message-input button {
+            padding: 10px 20px;
+            background-color: #28a745;
+            color: white;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+        }
+        .message-input button:hover {
+            background-color: #218838;
+        }
+        .message-input button:disabled {
+            background-color: #6c757d;
+        }
+        .file-upload {
+            margin-bottom: 20px;
+            padding: 15px;
+            border: 1px solid #ddd;
+            border-radius: 5px;
+            background-color: #f8f9fa;
+        }
+        .file-upload input[type="file"] {
+            margin-bottom: 10px;
+        }
+        .typing-indicator {
+            font-style: italic;
+            color: #666;
+            padding: 5px 15px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1 class="chat-header">🔐 Collab Service Chat</h1>
+        
+        <div id="connectionStatus" class="connection-status disconnected">
+            Disconnected
+        </div>
+
+        <div class="chat-controls">
+            <input type="text" id="userId" placeholder="Your User ID" value="user1">
+            <input type="text" id="recipientId" placeholder="Recipient ID" value="user2">
+            <input type="text" id="groupId" placeholder="Group ID (optional)">
+            <button id="connectBtn" onclick="connect()">Connect</button>
+            <button id="disconnectBtn" onclick="disconnect()" disabled>Disconnect</button>
+        </div>
+
+        <div class="file-upload">
+            <input type="file" id="fileInput">
+            <button onclick="uploadFile()">Upload File</button>
+        </div>
+
+        <div id="messageArea" class="message-area">
+            <div class="message system">
+                <div>Welcome to Collab Service Chat!</div>
+                <div>Enter your user ID and recipient ID, then click Connect to start chatting.</div>
+            </div>
+        </div>
+
+        <div id="typingIndicator" class="typing-indicator" style="display: none;"></div>
+
+        <div class="message-input">
+            <input type="text" id="messageInput" placeholder="Type your message..." disabled>
+            <button id="sendBtn" onclick="sendMessage()" disabled>Send</button>
+        </div>
+    </div>
+
+    <script>
+        let stompClient = null;
+        let currentUserId = null;
+        let currentRecipientId = null;
+        let currentGroupId = null;
+        let typingTimer = null;
+
+        function connect() {
+            const userId = document.getElementById('userId').value.trim();
+            const recipientId = document.getElementById('recipientId').value.trim();
+            const groupId = document.getElementById('groupId').value.trim();
+
+            if (!userId) {
+                alert('Please enter your User ID');
+                return;
+            }
+
+            currentUserId = userId;
+            currentRecipientId = recipientId;
+            currentGroupId = groupId;
+
+            stompClient = new StompJs.Client({
+                brokerURL: 'ws://localhost:8080/ws',
+                debug: function (str) {
+                    console.log('STOMP Debug: ' + str);
+                },
+                reconnectDelay: 5000,
+                heartbeatIncoming: 4000,
+                heartbeatOutgoing: 4000,
+            });
+
+            stompClient.onConnect = function (frame) {
+                console.log('Connected: ' + frame);
+                updateConnectionStatus(true);
+                
+                // Subscribe to private messages
+                stompClient.subscribe('/user/queue/messages', function (message) {
+                    const chatMessage = JSON.parse(message.body);
+                    displayMessage(chatMessage, 'received');
+                });
+
+                // Subscribe to group messages if group ID is provided
+                if (groupId) {
+                    stompClient.subscribe('/topic/group/' + groupId, function (message) {
+                        const chatMessage = JSON.parse(message.body);
+                        displayMessage(chatMessage, chatMessage.senderId === currentUserId ? 'sent' : 'received');
+                    });
+                }
+
+                // Subscribe to typing indicators
+                stompClient.subscribe('/user/queue/typing', function (message) {
+                    const typingData = JSON.parse(message.body);
+                    showTypingIndicator(typingData);
+                });
+
+                // Subscribe to user status
+                stompClient.subscribe('/topic/user-status', function (message) {
+                    const statusData = JSON.parse(message.body);
+                    displaySystemMessage(`${statusData.username} is ${statusData.status.toLowerCase()}`);
+                });
+
+                // Send add user message
+                stompClient.publish({
+                    destination: '/app/chat.addUser',
+                    body: JSON.stringify({
+                        username: userId,
+                        status: 'ONLINE'
+                    })
+                });
+
+                displaySystemMessage(`Connected as ${userId}`);
+            };
+
+            stompClient.onWebSocketError = function (error) {
+                console.error('Error with websocket', error);
+                updateConnectionStatus(false, 'WebSocket error');
+            };
+
+            stompClient.onStompError = function (frame) {
+                console.error('Broker reported error: ' + frame.headers['message']);
+                console.error('Additional details: ' + frame.body);
+                updateConnectionStatus(false, 'STOMP error');
+            };
+
+            stompClient.activate();
+        }
+
+        function disconnect() {
+            if (stompClient !== null) {
+                stompClient.deactivate();
+                updateConnectionStatus(false);
+                displaySystemMessage('Disconnected');
+            }
+        }
+
+        function sendMessage() {
+            const messageInput = document.getElementById('messageInput');
+            const messageContent = messageInput.value.trim();
+
+            if (!messageContent || !stompClient || !stompClient.connected) {
+                return;
+            }
+
+            const chatMessage = {
+                senderId: currentUserId,
+                senderName: currentUserId,
+                content: messageContent,
+                type: 'TEXT',
+                chatType: currentGroupId ? 'GROUP' : 'PRIVATE',
+                recipientId: currentRecipientId,
+                groupId: currentGroupId,
+                recipientIds: currentGroupId ? [currentUserId, currentRecipientId] : null
+            };
+
+            stompClient.publish({
+                destination: '/app/chat.sendMessage',
+                body: JSON.stringify(chatMessage)
+            });
+
+            displayMessage(chatMessage, 'sent');
+            messageInput.value = '';
+        }
+
+        function uploadFile() {
+            const fileInput = document.getElementById('fileInput');
+            const file = fileInput.files[0];
+
+            if (!file) {
+                alert('Please select a file');
+                return;
+            }
+
+            const formData = new FormData();
+            formData.append('file', file);
+            formData.append('uploadedBy', currentUserId);
+            formData.append('encrypt', 'true');
+            formData.append('chatId', currentGroupId || `${currentUserId}:${currentRecipientId}`);
+            formData.append('chatType', currentGroupId ? 'GROUP' : 'PRIVATE');
+
+            fetch('/api/files/upload', {
+                method: 'POST',
+                body: formData
+            })
+            .then(response => response.json())
+            .then(data => {
+                if (data.fileId) {
+                    displaySystemMessage(`File uploaded: ${data.originalFilename}`);
+                    
+                    // Send file message
+                    const fileMessage = {
+                        senderId: currentUserId,
+                        senderName: currentUserId,
+                        content: `Shared file: ${data.originalFilename}`,
+                        type: 'FILE',
+                        chatType: currentGroupId ? 'GROUP' : 'PRIVATE',
+                        recipientId: currentRecipientId,
+                        groupId: currentGroupId,
+                        fileUrl: data.fileUrl,
+                        fileName: data.originalFilename,
+                        fileSize: data.fileSize,
+                        fileType: data.contentType
+                    };
+
+                    stompClient.publish({
+                        destination: '/app/chat.sendMessage',
+                        body: JSON.stringify(fileMessage)
+                    });
+
+                    displayMessage(fileMessage, 'sent');
+                } else {
+                    alert('File upload failed: ' + data.error);
+                }
+            })
+            .catch(error => {
+                console.error('Error uploading file:', error);
+                alert('File upload failed');
+            });
+
+            fileInput.value = '';
+        }
+
+        function displayMessage(message, type) {
+            const messageArea = document.getElementById('messageArea');
+            const messageElement = document.createElement('div');
+            messageElement.className = `message ${type}`;
+
+            let content = `<div class="message-header">${message.senderName} - ${new Date().toLocaleTimeString()}</div>`;
+            
+            if (message.type === 'FILE') {
+                content += `<div>📎 ${message.content}</div>`;
+                if (message.fileUrl) {
+                    content += `<div><a href="${message.fileUrl}" target="_blank">Download</a></div>`;
+                }
+            } else {
+                content += `<div>${message.content}</div>`;
+            }
+
+            messageElement.innerHTML = content;
+            messageArea.appendChild(messageElement);
+            messageArea.scrollTop = messageArea.scrollHeight;
+        }
+
+        function displaySystemMessage(message) {
+            const messageArea = document.getElementById('messageArea');
+            const messageElement = document.createElement('div');
+            messageElement.className = 'message system';
+            messageElement.innerHTML = `<div>${message}</div>`;
+            messageArea.appendChild(messageElement);
+            messageArea.scrollTop = messageArea.scrollHeight;
+        }
+
+        function updateConnectionStatus(connected, error = null) {
+            const statusElement = document.getElementById('connectionStatus');
+            const connectBtn = document.getElementById('connectBtn');
+            const disconnectBtn = document.getElementById('disconnectBtn');
+            const messageInput = document.getElementById('messageInput');
+            const sendBtn = document.getElementById('sendBtn');
+
+            if (connected) {
+                statusElement.textContent = 'Connected';
+                statusElement.className = 'connection-status connected';
+                connectBtn.disabled = true;
+                disconnectBtn.disabled = false;
+                messageInput.disabled = false;
+                sendBtn.disabled = false;
+            } else {
+                statusElement.textContent = error || 'Disconnected';
+                statusElement.className = 'connection-status disconnected';
+                connectBtn.disabled = false;
+                disconnectBtn.disabled = true;
+                messageInput.disabled = true;
+                sendBtn.disabled = true;
+            }
+        }
+
+        function showTypingIndicator(typingData) {
+            const indicator = document.getElementById('typingIndicator');
+            if (typingData.isTyping) {
+                indicator.textContent = `${typingData.senderId} is typing...`;
+                indicator.style.display = 'block';
+                
+                // Hide after 3 seconds
+                setTimeout(() => {
+                    indicator.style.display = 'none';
+                }, 3000);
+            } else {
+                indicator.style.display = 'none';
+            }
+        }
+
+        // Handle typing events
+        document.getElementById('messageInput').addEventListener('input', function() {
+            if (stompClient && stompClient.connected) {
+                clearTimeout(typingTimer);
+                
+                // Send typing indicator
+                stompClient.publish({
+                    destination: '/app/chat.typing',
+                    body: JSON.stringify({
+                        chatId: currentGroupId || `${currentUserId}:${currentRecipientId}`,
+                        chatType: currentGroupId ? 'GROUP' : 'PRIVATE',
+                        isTyping: true
+                    })
+                });
+
+                // Stop typing after 2 seconds
+                typingTimer = setTimeout(() => {
+                    stompClient.publish({
+                        destination: '/app/chat.typing',
+                        body: JSON.stringify({
+                            chatId: currentGroupId || `${currentUserId}:${currentRecipientId}`,
+                            chatType: currentGroupId ? 'GROUP' : 'PRIVATE',
+                            isTyping: false
+                        })
+                    });
+                }, 2000);
+            }
+        });
+
+        // Handle Enter key for sending messages
+        document.getElementById('messageInput').addEventListener('keypress', function(e) {
+            if (e.key === 'Enter') {
+                sendMessage();
+            }
+        });
+
+        // Cleanup on page unload
+        window.addEventListener('beforeunload', function() {
+            if (stompClient !== null) {
+                stompClient.deactivate();
+            }
+        });
+    </script>
+</body>
+</html>
