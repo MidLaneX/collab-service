@@ -1,0 +1,224 @@
+package com.midlinex.collab_service.controller;
+
+import java.util.List;
+
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.CrossOrigin;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+
+import com.midlinex.collab_service.dto.UserDTO;
+import com.midlinex.collab_service.dto.UserStatusDTO;
+import com.midlinex.collab_service.kafka.KafkaProducerService;
+import com.midlinex.collab_service.service.UserService;
+
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+
+@RestController
+@RequestMapping("/api/users")
+@RequiredArgsConstructor
+@Slf4j
+@CrossOrigin(origins = "*")
+public class UserController {
+
+    private final UserService userService;
+    private final KafkaProducerService kafkaProducerService;
+
+    /**
+     * Create a new user
+     */
+    @PostMapping
+    public ResponseEntity<UserDTO> createUser(@RequestBody CreateUserRequest request) {
+        try {
+            UserDTO user = userService.createUser(request.username(), request.email(), request.displayName());
+            log.info("User created: {}", user.getId());
+            return ResponseEntity.status(HttpStatus.CREATED).body(user);
+        } catch (Exception e) {
+            log.error("Error creating user", e);
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).build();
+        }
+    }
+
+    /**
+     * Get user by ID
+     */
+    @GetMapping("/{userId}")
+    public ResponseEntity<UserDTO> getUser(@PathVariable String userId) {
+        try {
+            UserDTO user = userService.getUserById(userId);
+            if (user != null) {
+                return ResponseEntity.ok(user);
+            } else {
+                return ResponseEntity.notFound().build();
+            }
+        } catch (Exception e) {
+            log.error("Error getting user", e);
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).build();
+        }
+    }
+
+    /**
+     * Get user by username
+     */
+    @GetMapping("/username/{username}")
+    public ResponseEntity<UserDTO> getUserByUsername(@PathVariable String username) {
+        try {
+            UserDTO user = userService.getUserByUsername(username);
+            if (user != null) {
+                return ResponseEntity.ok(user);
+            } else {
+                return ResponseEntity.notFound().build();
+            }
+        } catch (Exception e) {
+            log.error("Error getting user by username", e);
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).build();
+        }
+    }
+
+    /**
+     * Update user profile
+     */
+    @PutMapping("/{userId}")
+    public ResponseEntity<UserDTO> updateUser(@PathVariable String userId, @RequestBody UpdateUserRequest request) {
+        try {
+            UserDTO updatedUser = userService.updateUser(userId, request.displayName(), request.email());
+            return ResponseEntity.ok(updatedUser);
+        } catch (Exception e) {
+            log.error("Error updating user", e);
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).build();
+        }
+    }
+
+    /**
+     * Set user online status
+     */
+    @PostMapping("/{userId}/status")
+    public ResponseEntity<Void> updateUserStatus(@PathVariable String userId, @RequestBody UserStatusRequest request) {
+        try {
+            // Update status in database
+            userService.updateUserStatus(userId, request.status());
+            
+            // Broadcast status change via Kafka
+            kafkaProducerService.sendUserStatus(userId, request.status());
+            
+            log.info("User {} status updated to {}", userId, request.status());
+            return ResponseEntity.ok().build();
+        } catch (Exception e) {
+            log.error("Error updating user status", e);
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).build();
+        }
+    }
+
+    /**
+     * Get all online users
+     */
+    @GetMapping("/online")
+    public ResponseEntity<List<UserStatusDTO>> getOnlineUsers() {
+        try {
+            List<UserStatusDTO> onlineUsers = userService.getOnlineUsers();
+            return ResponseEntity.ok(onlineUsers);
+        } catch (Exception e) {
+            log.error("Error getting online users", e);
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).build();
+        }
+    }
+
+    /**
+     * Search users by username or display name
+     */
+    @GetMapping("/search")
+    public ResponseEntity<List<UserDTO>> searchUsers(@RequestParam String query) {
+        try {
+            List<UserDTO> users = userService.searchUsers(query);
+            return ResponseEntity.ok(users);
+        } catch (Exception e) {
+            log.error("Error searching users", e);
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).build();
+        }
+    }
+
+    /**
+     * Add user to group
+     */
+    @PostMapping("/{userId}/groups/{groupId}")
+    public ResponseEntity<Void> addUserToGroup(@PathVariable String userId, @PathVariable String groupId) {
+        try {
+            userService.addUserToGroup(userId, groupId);
+            
+            // Broadcast group join event
+            kafkaProducerService.sendUserStatus(userId, "JOINED_GROUP:" + groupId);
+            
+            log.info("User {} added to group {}", userId, groupId);
+            return ResponseEntity.ok().build();
+        } catch (Exception e) {
+            log.error("Error adding user to group", e);
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).build();
+        }
+    }
+
+    /**
+     * Remove user from group
+     */
+    @DeleteMapping("/{userId}/groups/{groupId}")
+    public ResponseEntity<Void> removeUserFromGroup(@PathVariable String userId, @PathVariable String groupId) {
+        try {
+            userService.removeUserFromGroup(userId, groupId);
+            
+            // Broadcast group leave event
+            kafkaProducerService.sendUserStatus(userId, "LEFT_GROUP:" + groupId);
+            
+            log.info("User {} removed from group {}", userId, groupId);
+            return ResponseEntity.ok().build();
+        } catch (Exception e) {
+            log.error("Error removing user from group", e);
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).build();
+        }
+    }
+
+    /**
+     * Get user's groups
+     */
+    @GetMapping("/{userId}/groups")
+    public ResponseEntity<List<String>> getUserGroups(@PathVariable String userId) {
+        try {
+            List<String> groups = userService.getUserGroups(userId);
+            return ResponseEntity.ok(groups);
+        } catch (Exception e) {
+            log.error("Error getting user groups", e);
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).build();
+        }
+    }
+
+    /**
+     * Delete user account
+     */
+    @DeleteMapping("/{userId}")
+    public ResponseEntity<Void> deleteUser(@PathVariable String userId) {
+        try {
+            userService.deleteUser(userId);
+            
+            // Broadcast user deletion
+            kafkaProducerService.sendUserStatus(userId, "DELETED");
+            
+            log.info("User {} deleted", userId);
+            return ResponseEntity.ok().build();
+        } catch (Exception e) {
+            log.error("Error deleting user", e);
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).build();
+        }
+    }
+
+    // Request DTOs
+    public record CreateUserRequest(String username, String email, String displayName) {}
+    public record UpdateUserRequest(String displayName, String email) {}
+    public record UserStatusRequest(String status) {}
+}

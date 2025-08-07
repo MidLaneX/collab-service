@@ -35,5 +35,7 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
         // Also register without SockJS for native WebSocket support
         registry.addEndpoint("/ws")
                 .setAllowedOriginPatterns("*");
+        registry.addEndpoint("/ws")
+                .setAllowedOrigins("*"); // Raw WebSocket
     }
 }

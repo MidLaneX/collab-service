@@ -6,7 +6,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.socket.messaging.SessionConnectEvent;
 import org.springframework.web.socket.messaging.SessionDisconnectEvent;
 
-import com.midlinex.collab_service.kafka.KafkaConsumerService;
+import com.midlinex.collab_service.kafka.KafkaProducerService;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -16,7 +16,7 @@ import lombok.extern.slf4j.Slf4j;
 @Slf4j
 public class WebSocketEventListener {
 
-    private final KafkaConsumerService kafkaConsumerService;
+    private final KafkaProducerService kafkaProducerService;
 
     @EventListener
     public void handleWebSocketConnectListener(SessionConnectEvent event) {
@@ -50,9 +50,9 @@ public class WebSocketEventListener {
         if (username != null) {
             log.info("User {} disconnected. Session ID: {}", username, headerAccessor.getSessionId());
             
-            // Broadcast user offline status
+            // Send user offline status to Kafka for broadcasting
             if (userId != null) {
-                kafkaConsumerService.broadcastUserStatus(userId, "OFFLINE");
+                kafkaProducerService.sendUserStatus(userId, "offline");
             }
         } else {
             log.info("Anonymous user disconnected. Session ID: {}", headerAccessor.getSessionId());

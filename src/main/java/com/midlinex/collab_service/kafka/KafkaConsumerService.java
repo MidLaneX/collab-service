@@ -8,7 +8,9 @@ import org.springframework.messaging.handler.annotation.Payload;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.stereotype.Service;
 
-import com.midlinex.collab_service.model.ChatMessage;
+import com.midlinex.collab_service.dto.ChatMessageDTO;
+import com.midlinex.collab_service.service.GroupMessageService;
+import com.midlinex.collab_service.service.PrivateMessageService;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -19,31 +21,149 @@ import lombok.extern.slf4j.Slf4j;
 public class KafkaConsumerService {
 
     private final SimpMessagingTemplate messagingTemplate;
+    private final PrivateMessageService privateMessageService;
+    private final GroupMessageService groupMessageService;
 
     /**
-     * Consume chat messages and broadcast via WebSocket
+     * Consume chat messages and broadcast to WebSocket clients with error handling
      */
     @KafkaListener(topics = "${kafka.topics.chat-messages}", groupId = "${spring.kafka.consumer.group-id}")
     public void consumeChatMessage(
-            @Payload ChatMessage message,
+            @Payload ChatMessageDTO message,
             @Header(KafkaHeaders.RECEIVED_TOPIC) String topic,
             @Header(KafkaHeaders.RECEIVED_PARTITION) int partition,
             @Header(KafkaHeaders.OFFSET) long offset,
-            Acknowledgment acknowledgment
-    ) {
+            Acknowledgment acknowledgment) {
+        
         try {
-            log.info("Received message from topic: {}, partition: {}, offset: {}, messageId: {}", 
-                    topic, partition, offset, message.getId());
+            log.debug("Consuming chat message from Kafka. Topic: {}, Partition: {}, Offset: {}, MessageId: {}", 
+                    topic, partition, offset, message != null ? message.getId() : "null");
 
-            // Broadcast message via WebSocket based on chat type
-            broadcastMessage(message);
+            // Validate message before processing
+            if (message == null) {
+                log.warn("Received null chat message from Kafka. Topic: {}, Partition: {}, Offset: {}", topic, partition, offset);
+                acknowledgment.acknowledge(); // Acknowledge to skip this message
+                return;
+            }
 
-            // Acknowledge the message
+            // Broadcast message based on chat type
+            if (message.getChatType() == ChatMessageDTO.ChatType.PRIVATE) {
+                broadcastPrivateMessage(message);
+            } else if (message.getChatType() == ChatMessageDTO.ChatType.GROUP) {
+                broadcastGroupMessage(message);
+            }
+
+            // Acknowledge message processing
             acknowledgment.acknowledge();
-            
+            log.debug("Chat message processed successfully: {}", message.getId());
+
         } catch (Exception e) {
-            log.error("Error processing chat message from Kafka", e);
-            // Don't acknowledge on error - message will be retried
+            log.error("Error processing chat message from Kafka. Topic: {}, Partition: {}, Offset: {}, Error: {}", 
+                    topic, partition, offset, e.getMessage(), e);
+            // Acknowledge the message to prevent infinite retries of corrupted data
+            acknowledgment.acknowledge();
+        }
+    }
+
+    /**
+     * Consume typing indicators and broadcast to relevant clients with error handling
+     */
+    @KafkaListener(topics = "${kafka.topics.typing-indicators}", groupId = "${spring.kafka.consumer.group-id}")
+    public void consumeTypingIndicator(
+            @Payload KafkaProducerService.TypingIndicatorMessage typingMessage,
+            Acknowledgment acknowledgment) {
+        
+        try {
+            log.debug("Consuming typing indicator: {}", typingMessage);
+
+            // Validate message before processing
+            if (typingMessage == null) {
+                log.warn("Received null typing indicator message from Kafka");
+                acknowledgment.acknowledge();
+                return;
+            }
+
+            if ("PRIVATE".equals(typingMessage.chatType())) {
+                // Send to specific user
+                String[] userIds = typingMessage.chatId().split(":");
+                String otherUserId = userIds[0].equals(typingMessage.userId()) ? userIds[1] : userIds[0];
+                
+                messagingTemplate.convertAndSendToUser(
+                    otherUserId,
+                    "/queue/typing",
+                    typingMessage
+                );
+            } else if ("GROUP".equals(typingMessage.chatType())) {
+                // Send to group topic
+                messagingTemplate.convertAndSend(
+                    "/topic/group/" + typingMessage.chatId() + "/typing",
+                    typingMessage
+                );
+            }
+
+            acknowledgment.acknowledge();
+
+        } catch (Exception e) {
+            log.error("Error processing typing indicator: {}", e.getMessage(), e);
+            // Acknowledge to prevent infinite retries
+            acknowledgment.acknowledge();
+        }
+    }
+
+    /**
+     * Consume read receipts and broadcast to sender
+     */
+    @KafkaListener(topics = "${kafka.topics.read-receipts}", groupId = "${spring.kafka.consumer.group-id}")
+    public void consumeReadReceipt(
+            @Payload KafkaProducerService.ReadReceiptMessage readReceipt,
+            Acknowledgment acknowledgment) {
+        
+        try {
+            log.debug("Consuming read receipt: {}", readReceipt);
+
+            if ("PRIVATE".equals(readReceipt.chatType())) {
+                // Send read receipt to message sender
+                String[] userIds = readReceipt.chatId().split(":");
+                String otherUserId = userIds[0].equals(readReceipt.userId()) ? userIds[1] : userIds[0];
+                
+                messagingTemplate.convertAndSendToUser(
+                    otherUserId,
+                    "/queue/receipts",
+                    readReceipt
+                );
+            } else if ("GROUP".equals(readReceipt.chatType())) {
+                // Send to group topic
+                messagingTemplate.convertAndSend(
+                    "/topic/group/" + readReceipt.chatId() + "/receipts",
+                    readReceipt
+                );
+            }
+
+            acknowledgment.acknowledge();
+
+        } catch (Exception e) {
+            log.error("Error processing read receipt: {}", e.getMessage(), e);
+        }
+    }
+
+    /**
+     * Consume user status updates and broadcast to all connected clients
+     */
+    @KafkaListener(topics = "${kafka.topics.user-status}", groupId = "${spring.kafka.consumer.group-id}")
+    public void consumeUserStatus(
+            @Payload KafkaProducerService.UserStatusMessage statusMessage,
+            Acknowledgment acknowledgment) {
+        
+        try {
+            log.debug("Consuming user status: {}", statusMessage);
+
+            // Broadcast user status to all connected clients
+            messagingTemplate.convertAndSend("/topic/user-status", statusMessage);
+
+            acknowledgment.acknowledge();
+
+        } catch (Exception e) {
+            log.error("Error processing user status: {}", e.getMessage(), e);
         }
     }
 
@@ -51,137 +171,110 @@ public class KafkaConsumerService {
      * Consume file upload notifications
      */
     @KafkaListener(topics = "${kafka.topics.file-uploads}", groupId = "${spring.kafka.consumer.group-id}")
-    public void consumeFileUploadNotification(
-            @Payload Object fileNotification,
-            @Header(KafkaHeaders.RECEIVED_TOPIC) String topic,
-            @Header(KafkaHeaders.RECEIVED_PARTITION) int partition,
-            @Header(KafkaHeaders.OFFSET) long offset,
-            Acknowledgment acknowledgment
-    ) {
+    public void consumeFileUpload(
+            @Payload KafkaProducerService.FileUploadMessage fileMessage,
+            Acknowledgment acknowledgment) {
+        
         try {
-            log.info("Received file upload notification from topic: {}, partition: {}, offset: {}", 
-                    topic, partition, offset);
+            log.debug("Consuming file upload notification: {}", fileMessage);
 
-            // Broadcast file upload notification
-            messagingTemplate.convertAndSend("/topic/file-uploads", fileNotification);
+            // Create file message and broadcast
+            ChatMessageDTO fileMessageDto = ChatMessageDTO.builder()
+                    .senderId(fileMessage.uploadedBy())
+                    .senderName(fileMessage.uploadedBy()) // This should be resolved from user service
+                    .content("File: " + fileMessage.fileName())
+                    .type(ChatMessageDTO.MessageType.FILE)
+                    .chatType("PRIVATE".equals(fileMessage.chatType()) ? 
+                             ChatMessageDTO.ChatType.PRIVATE : ChatMessageDTO.ChatType.GROUP)
+                    .recipientId("PRIVATE".equals(fileMessage.chatType()) ? 
+                                extractRecipientFromChatId(fileMessage.chatId(), fileMessage.uploadedBy()) : null)
+                    .groupId("GROUP".equals(fileMessage.chatType()) ? fileMessage.chatId() : null)
+                    .fileUrl(fileMessage.fileUrl())
+                    .fileName(fileMessage.fileName())
+                    .chatId(fileMessage.chatId())
+                    .build();
 
-            // Acknowledge the message
+            // Broadcast the file message
+            if (fileMessageDto.getChatType() == ChatMessageDTO.ChatType.PRIVATE) {
+                broadcastPrivateMessage(fileMessageDto);
+            } else {
+                broadcastGroupMessage(fileMessageDto);
+            }
+
             acknowledgment.acknowledge();
-            
+
         } catch (Exception e) {
-            log.error("Error processing file upload notification from Kafka", e);
-            // Don't acknowledge on error - message will be retried
+            log.error("Error processing file upload notification: {}", e.getMessage(), e);
         }
     }
 
     /**
-     * Broadcast message via WebSocket based on chat type
+     * Broadcast private message to recipient
      */
-    private void broadcastMessage(ChatMessage message) {
+    private void broadcastPrivateMessage(ChatMessageDTO message) {
         try {
-            if (message.getChatType() == ChatMessage.ChatType.PRIVATE) {
-                // Send to specific users for private messages
-                messagingTemplate.convertAndSendToUser(
-                        message.getRecipientId(), 
-                        "/queue/messages", 
-                        message
-                );
-                
-                // Also send to sender for multi-device sync
-                messagingTemplate.convertAndSendToUser(
-                        message.getSenderId(), 
-                        "/queue/messages", 
-                        message
-                );
-                
-            } else if (message.getChatType() == ChatMessage.ChatType.GROUP) {
-                // Send to group topic for group messages
-                messagingTemplate.convertAndSend(
-                        "/topic/group/" + message.getGroupId(), 
-                        message
-                );
-            }
-            
-            log.debug("Broadcasted message via WebSocket: {}", message.getId());
-            
+            // Send to recipient's private queue
+            messagingTemplate.convertAndSendToUser(
+                message.getRecipientId(),
+                "/queue/messages",
+                message
+            );
+
+            // Also send to sender for multi-device sync
+            messagingTemplate.convertAndSendToUser(
+                message.getSenderId(),
+                "/queue/messages",
+                message
+            );
+
+            log.debug("Private message broadcasted to users: {} and {}", 
+                    message.getSenderId(), message.getRecipientId());
+
         } catch (Exception e) {
-            log.error("Error broadcasting message via WebSocket", e);
-            throw e; // Re-throw to prevent acknowledgment
+            log.error("Error broadcasting private message: {}", e.getMessage(), e);
         }
     }
 
     /**
-     * Broadcast typing indicator
+     * Broadcast group message to all group members
      */
-    public void broadcastTypingIndicator(String senderId, String chatId, String chatType, boolean isTyping) {
+    private void broadcastGroupMessage(ChatMessageDTO message) {
         try {
-            TypingIndicator indicator = new TypingIndicator(senderId, chatId, chatType, isTyping);
-            
-            if ("PRIVATE".equals(chatType)) {
-                // Parse recipient ID from chatId (format: "userId1:userId2")
-                String[] userIds = chatId.split(":");
-                String recipientId = userIds[0].equals(senderId) ? userIds[1] : userIds[0];
-                
-                messagingTemplate.convertAndSendToUser(
-                        recipientId, 
-                        "/queue/typing", 
-                        indicator
-                );
-            } else if ("GROUP".equals(chatType)) {
-                messagingTemplate.convertAndSend(
-                        "/topic/group/" + chatId + "/typing", 
-                        indicator
-                );
-            }
-            
+            // Send to group topic - all subscribed group members will receive
+            messagingTemplate.convertAndSend(
+                "/topic/group/" + message.getGroupId(),
+                message
+            );
+
+            log.debug("Group message broadcasted to group: {}", message.getGroupId());
+
         } catch (Exception e) {
-            log.error("Error broadcasting typing indicator", e);
+            log.error("Error broadcasting group message: {}", e.getMessage(), e);
         }
     }
 
     /**
-     * Broadcast user status (online/offline)
-     */
-    public void broadcastUserStatus(String userId, String status) {
-        try {
-            UserStatus userStatus = new UserStatus(userId, status, System.currentTimeMillis());
-            messagingTemplate.convertAndSend("/topic/user-status", userStatus);
-            
-        } catch (Exception e) {
-            log.error("Error broadcasting user status", e);
-        }
-    }
-
-    /**
-     * Broadcast message read receipt
+     * Utility methods for broadcasting receipts and status updates
      */
     public void broadcastReadReceipt(String messageId, String userId, String chatId, String chatType) {
-        try {
-            ReadReceipt receipt = new ReadReceipt(messageId, userId, chatId, chatType, System.currentTimeMillis());
-            
-            if ("PRIVATE".equals(chatType)) {
-                String[] userIds = chatId.split(":");
-                String recipientId = userIds[0].equals(userId) ? userIds[1] : userIds[0];
-                
-                messagingTemplate.convertAndSendToUser(
-                        recipientId, 
-                        "/queue/receipts", 
-                        receipt
-                );
-            } else if ("GROUP".equals(chatType)) {
-                messagingTemplate.convertAndSend(
-                        "/topic/group/" + chatId + "/receipts", 
-                        receipt
-                );
-            }
-            
-        } catch (Exception e) {
-            log.error("Error broadcasting read receipt", e);
-        }
+        KafkaProducerService.ReadReceiptMessage readReceipt = 
+            new KafkaProducerService.ReadReceiptMessage(messageId, chatId, chatType, userId, System.currentTimeMillis());
+        
+        consumeReadReceipt(readReceipt, () -> {});
     }
 
-    // Helper classes for WebSocket messages
-    public record TypingIndicator(String senderId, String chatId, String chatType, boolean isTyping) {}
-    public record UserStatus(String userId, String status, long timestamp) {}
-    public record ReadReceipt(String messageId, String userId, String chatId, String chatType, long timestamp) {}
+    public void broadcastUserStatus(String userId, String status) {
+        KafkaProducerService.UserStatusMessage statusMessage = 
+            new KafkaProducerService.UserStatusMessage(userId, status, System.currentTimeMillis());
+        
+        consumeUserStatus(statusMessage, () -> {});
+    }
+
+    /**
+     * Extract recipient ID from private chat ID
+     */
+    private String extractRecipientFromChatId(String chatId, String senderId) {
+        String[] userIds = chatId.split(":");
+        return userIds[0].equals(senderId) ? userIds[1] : userIds[0];
+    }
 }

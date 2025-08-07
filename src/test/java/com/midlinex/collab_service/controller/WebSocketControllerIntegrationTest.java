@@ -22,7 +22,7 @@ import org.springframework.messaging.simp.stomp.StompSessionHandlerAdapter;
 import org.springframework.web.socket.client.standard.StandardWebSocketClient;
 import org.springframework.web.socket.messaging.WebSocketStompClient;
 
-import com.midlinex.collab_service.model.ChatMessage;
+import com.midlinex.collab_service.dto.ChatMessageDTO;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 public class WebSocketControllerIntegrationTest {
@@ -47,18 +47,18 @@ public class WebSocketControllerIntegrationTest {
     void testSendPrivateMessage() throws Exception {
         // Given
         CountDownLatch latch = new CountDownLatch(1);
-        AtomicReference<ChatMessage> receivedMessage = new AtomicReference<>();
+        AtomicReference<ChatMessageDTO> receivedMessage = new AtomicReference<>();
         
         // Subscribe to private messages
         stompSession.subscribe("/user/queue/messages", new StompFrameHandler() {
             @Override
             public Type getPayloadType(StompHeaders headers) {
-                return ChatMessage.class;
+                return ChatMessageDTO.class;
             }
 
             @Override
             public void handleFrame(StompHeaders headers, Object payload) {
-                receivedMessage.set((ChatMessage) payload);
+                receivedMessage.set((ChatMessageDTO) payload);
                 latch.countDown();
             }
         });
@@ -67,12 +67,12 @@ public class WebSocketControllerIntegrationTest {
         Thread.sleep(500);
 
         // When
-        ChatMessage message = ChatMessage.builder()
+        ChatMessageDTO message = ChatMessageDTO.builder()
                 .senderId("testuser1")
                 .senderName("Test User 1")
                 .content("Hello from integration test!")
-                .type(ChatMessage.MessageType.TEXT)
-                .chatType(ChatMessage.ChatType.PRIVATE)
+                .type(ChatMessageDTO.MessageType.TEXT)
+                .chatType(ChatMessageDTO.ChatType.PRIVATE)
                 .recipientId("testuser2")
                 .build();
 
@@ -81,30 +81,30 @@ public class WebSocketControllerIntegrationTest {
         // Then
         assertTrue(latch.await(10, TimeUnit.SECONDS), "Should receive message within 10 seconds");
         
-        ChatMessage received = receivedMessage.get();
+        ChatMessageDTO received = receivedMessage.get();
         assertNotNull(received);
         assertEquals("Hello from integration test!", received.getContent());
         assertEquals("testuser1", received.getSenderId());
-        assertEquals(ChatMessage.ChatType.PRIVATE, received.getChatType());
+        assertEquals(ChatMessageDTO.ChatType.PRIVATE, received.getChatType());
     }
 
     @Test
     void testSendGroupMessage() throws Exception {
         // Given
         CountDownLatch latch = new CountDownLatch(1);
-        AtomicReference<ChatMessage> receivedMessage = new AtomicReference<>();
+        AtomicReference<ChatMessageDTO> receivedMessage = new AtomicReference<>();
         String groupId = "testgroup1";
         
         // Subscribe to group messages
         stompSession.subscribe("/topic/group/" + groupId, new StompFrameHandler() {
             @Override
             public Type getPayloadType(StompHeaders headers) {
-                return ChatMessage.class;
+                return ChatMessageDTO.class;
             }
 
             @Override
             public void handleFrame(StompHeaders headers, Object payload) {
-                receivedMessage.set((ChatMessage) payload);
+                receivedMessage.set((ChatMessageDTO) payload);
                 latch.countDown();
             }
         });
@@ -112,12 +112,12 @@ public class WebSocketControllerIntegrationTest {
         Thread.sleep(500);
 
         // When
-        ChatMessage message = ChatMessage.builder()
+        ChatMessageDTO message = ChatMessageDTO.builder()
                 .senderId("testuser1")
                 .senderName("Test User 1")
                 .content("Hello group from integration test!")
-                .type(ChatMessage.MessageType.TEXT)
-                .chatType(ChatMessage.ChatType.GROUP)
+                .type(ChatMessageDTO.MessageType.TEXT)
+                .chatType(ChatMessageDTO.ChatType.GROUP)
                 .groupId(groupId)
                 .build();
 
@@ -126,11 +126,11 @@ public class WebSocketControllerIntegrationTest {
         // Then
         assertTrue(latch.await(10, TimeUnit.SECONDS), "Should receive group message within 10 seconds");
         
-        ChatMessage received = receivedMessage.get();
+        ChatMessageDTO received = receivedMessage.get();
         assertNotNull(received);
         assertEquals("Hello group from integration test!", received.getContent());
         assertEquals(groupId, received.getGroupId());
-        assertEquals(ChatMessage.ChatType.GROUP, received.getChatType());
+        assertEquals(ChatMessageDTO.ChatType.GROUP, received.getChatType());
     }
 
     @Test
@@ -156,10 +156,10 @@ public class WebSocketControllerIntegrationTest {
         Thread.sleep(500);
 
         // When
-        WebSocketController.UserStatusMessage userStatus = 
-                new WebSocketController.UserStatusMessage("testuser1", "ONLINE", System.currentTimeMillis());
+        WebSocketController.ConnectMessage connectMessage = 
+                new WebSocketController.ConnectMessage("testuser1", "Test User 1");
         
-        stompSession.send("/app/chat.addUser", userStatus);
+        stompSession.send("/app/chat.connect", connectMessage);
 
         // Then
         assertTrue(latch.await(10, TimeUnit.SECONDS), "Should receive user status within 10 seconds");
@@ -202,20 +202,20 @@ public class WebSocketControllerIntegrationTest {
     void testJoinGroup() throws Exception {
         // Given
         CountDownLatch latch = new CountDownLatch(1);
-        AtomicReference<ChatMessage> receivedMessage = new AtomicReference<>();
+        AtomicReference<ChatMessageDTO> receivedMessage = new AtomicReference<>();
         String groupId = "testgroup2";
         
         // Subscribe to group messages to see join message
         stompSession.subscribe("/topic/group/" + groupId, new StompFrameHandler() {
             @Override
             public Type getPayloadType(StompHeaders headers) {
-                return ChatMessage.class;
+                return ChatMessageDTO.class;
             }
 
             @Override
             public void handleFrame(StompHeaders headers, Object payload) {
-                ChatMessage msg = (ChatMessage) payload;
-                if (msg.getType() == ChatMessage.MessageType.SYSTEM && 
+                ChatMessageDTO msg = (ChatMessageDTO) payload;
+                if (msg.getType() == ChatMessageDTO.MessageType.SYSTEM && 
                     msg.getContent().contains("joined the group")) {
                     receivedMessage.set(msg);
                     latch.countDown();
@@ -234,21 +234,21 @@ public class WebSocketControllerIntegrationTest {
         // Then
         assertTrue(latch.await(10, TimeUnit.SECONDS), "Should receive join message within 10 seconds");
         
-        ChatMessage received = receivedMessage.get();
+        ChatMessageDTO received = receivedMessage.get();
         assertNotNull(received);
         assertTrue(received.getContent().contains("testuser1 joined the group"));
-        assertEquals(ChatMessage.MessageType.SYSTEM, received.getType());
+        assertEquals(ChatMessageDTO.MessageType.SYSTEM, received.getType());
     }
 
     @Test
     void testInvalidMessage() throws Exception {
         // When - Send invalid message (null content)
-        ChatMessage invalidMessage = ChatMessage.builder()
+        ChatMessageDTO invalidMessage = ChatMessageDTO.builder()
                 .senderId("testuser1")
                 .senderName("Test User 1")
                 .content(null) // Invalid
-                .type(ChatMessage.MessageType.TEXT)
-                .chatType(ChatMessage.ChatType.PRIVATE)
+                .type(ChatMessageDTO.MessageType.TEXT)
+                .chatType(ChatMessageDTO.ChatType.PRIVATE)
                 .recipientId("testuser2")
                 .build();
 

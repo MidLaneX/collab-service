@@ -1,20 +1,17 @@
 package com.midlinex.collab_service.controller;
 
 import java.security.Principal;
-import java.time.LocalDateTime;
+import java.time.Instant;
 
-import org.springframework.messaging.handler.annotation.DestinationVariable;
 import org.springframework.messaging.handler.annotation.MessageMapping;
 import org.springframework.messaging.handler.annotation.Payload;
-import org.springframework.messaging.handler.annotation.SendTo;
 import org.springframework.messaging.simp.SimpMessageHeaderAccessor;
-import org.springframework.messaging.simp.annotation.SubscribeMapping;
 import org.springframework.stereotype.Controller;
 
-import com.midlinex.collab_service.kafka.KafkaConsumerService;
+import com.midlinex.collab_service.dto.ChatMessageDTO;
 import com.midlinex.collab_service.kafka.KafkaProducerService;
-import com.midlinex.collab_service.model.ChatMessage;
-import com.midlinex.collab_service.service.MessageService;
+import com.midlinex.collab_service.service.GroupMessageService;
+import com.midlinex.collab_service.service.PrivateMessageService;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -24,61 +21,56 @@ import lombok.extern.slf4j.Slf4j;
 @Slf4j
 public class WebSocketController {
 
-    private final MessageService messageService;
+    private final PrivateMessageService privateMessageService;
+    private final GroupMessageService groupMessageService;
     private final KafkaProducerService kafkaProducerService;
-    private final KafkaConsumerService kafkaConsumerService;
 
     /**
-     * Handle private messages
+     * Handle private and group messages
+     * Client sends message via WebSocket to /app/chat.sendMessage
+     * Spring's @MessageMapping receives it and processes
+     * Kafka Producer sends it to Kafka topic
+     * Kafka Consumer broadcasts it to relevant clients
      */
     @MessageMapping("/chat.sendMessage")
-    public void sendMessage(@Payload ChatMessage chatMessage, SimpMessageHeaderAccessor headerAccessor) {
+    public void sendMessage(@Payload ChatMessageDTO chatMessage, SimpMessageHeaderAccessor headerAccessor) {
         try {
-            // Validate incoming message
-            if (chatMessage == null) {
-                log.error("Received null chat message");
-                return;
-            }
-
-            log.debug("Received message: {}", chatMessage);
-
-            // Get user from session
+            // Get user from session or principal
             String userId = getUserIdFromSession(headerAccessor);
             if (userId == null) {
                 log.error("User not authenticated");
                 return;
             }
 
-            // Validate message content
-            if (chatMessage.getContent() == null || chatMessage.getContent().trim().isEmpty()) {
-                log.error("Message content is empty");
-                return;
-            }
-
             // Set sender information
             chatMessage.setSenderId(userId);
-            chatMessage.setCreatedAt(LocalDateTime.now());
+            chatMessage.setCreatedAt(Instant.now());
 
             // Save message to database with encryption
-            ChatMessage savedMessage;
-            if (chatMessage.getChatType() == ChatMessage.ChatType.PRIVATE) {
-                savedMessage = messageService.savePrivateMessage(chatMessage);
+            ChatMessageDTO savedMessage;
+            if (chatMessage.getChatType() == ChatMessageDTO.ChatType.PRIVATE) {
+                // Generate chat ID for private messages
+                String chatId = generatePrivateChatId(chatMessage.getSenderId(), chatMessage.getRecipientId());
+                chatMessage.setChatId(chatId);
+                
+                savedMessage = privateMessageService.savePrivateMessage(chatMessage);
+                log.info("Private message saved: {}", savedMessage.getId());
             } else {
-                savedMessage = messageService.saveGroupMessage(chatMessage);
+                savedMessage = groupMessageService.saveGroupMessage(chatMessage);
+                log.info("Group message saved: {}", savedMessage.getId());
             }
 
             // Send to Kafka for processing and broadcasting
             kafkaProducerService.sendChatMessage(savedMessage);
 
-            log.info("Message sent successfully: {}", savedMessage.getId());
-
         } catch (Exception e) {
-            log.error("Error sending message: {}", e.getMessage(), e);
+            log.error("Error sending message", e);
         }
     }
 
     /**
      * Handle typing indicators
+     * Client sends typing status to /app/chat.typing
      */
     @MessageMapping("/chat.typing")
     public void handleTyping(@Payload TypingMessage typingMessage, SimpMessageHeaderAccessor headerAccessor) {
@@ -88,10 +80,11 @@ public class WebSocketController {
                 return;
             }
 
-            kafkaConsumerService.broadcastTypingIndicator(
-                    userId, 
+            // Send typing indicator to Kafka for broadcasting
+            kafkaProducerService.sendTypingIndicator(
                     typingMessage.chatId(), 
                     typingMessage.chatType(), 
+                    userId, 
                     typingMessage.isTyping()
             );
 
@@ -102,6 +95,7 @@ public class WebSocketController {
 
     /**
      * Handle message read receipts
+     * Client sends read receipt to /app/chat.markAsRead
      */
     @MessageMapping("/chat.markAsRead")
     public void markAsRead(@Payload ReadReceiptMessage readReceipt, SimpMessageHeaderAccessor headerAccessor) {
@@ -112,14 +106,20 @@ public class WebSocketController {
             }
 
             // Update message status in database
-            messageService.markAsRead(readReceipt.messageId());
+            if ("PRIVATE".equals(readReceipt.chatType())) {
+                privateMessageService.markAsRead(readReceipt.messageId());
+            } else {
+                // For group messages, we'd need to track read status per user
+                // This would require additional implementation
+                log.info("Group message read receipt not implemented yet");
+            }
 
-            // Broadcast read receipt
-            kafkaConsumerService.broadcastReadReceipt(
+            // Broadcast read receipt via Kafka
+            kafkaProducerService.sendReadReceipt(
                     readReceipt.messageId(), 
-                    userId, 
                     readReceipt.chatId(), 
-                    readReceipt.chatType()
+                    readReceipt.chatType(), 
+                    userId
             );
 
         } catch (Exception e) {
@@ -128,54 +128,48 @@ public class WebSocketController {
     }
 
     /**
-     * Handle user connection
+     * Handle user connection and establish session
+     * Client sends connection info to /app/chat.connect
+     * This is for WebSocket session management only
      */
-    @MessageMapping("/chat.addUser")
-    @SendTo("/topic/user-status")
-    public UserStatusMessage addUser(@Payload UserStatusMessage userStatus, SimpMessageHeaderAccessor headerAccessor) {
+    @MessageMapping("/chat.connect")
+    public void connectUser(@Payload ConnectMessage connectMessage, SimpMessageHeaderAccessor headerAccessor) {
         try {
-            String userId = getUserIdFromSession(headerAccessor);
-            if (userId == null) {
-                return null;
-            }
-
-            // Store username in session (with null check)
+            // Store username in session for WebSocket operations
             if (headerAccessor.getSessionAttributes() != null) {
-                headerAccessor.getSessionAttributes().put("username", userStatus.username());
-                headerAccessor.getSessionAttributes().put("userId", userId);
+                headerAccessor.getSessionAttributes().put("username", connectMessage.username());
+                headerAccessor.getSessionAttributes().put("userId", connectMessage.userId());
             }
 
-            // Broadcast user online status
-            kafkaConsumerService.broadcastUserStatus(userId, "ONLINE");
+            // Broadcast user online status via Kafka (for real-time status updates)
+            kafkaProducerService.sendUserStatus(connectMessage.userId(), "online");
 
-            return new UserStatusMessage(userStatus.username(), "ONLINE", System.currentTimeMillis());
+            log.info("User {} connected to WebSocket", connectMessage.username());
 
         } catch (Exception e) {
-            log.error("Error adding user", e);
-            return null;
+            log.error("Error connecting user", e);
         }
     }
 
     /**
-     * Handle subscription to private chat
+     * Handle subscription to private chat messages
+     * Note: Clients will subscribe to /user/queue/messages directly
      */
-    @SubscribeMapping("/queue/messages")
-    public void subscribeToPrivateMessages(SimpMessageHeaderAccessor headerAccessor) {
-        String userId = getUserIdFromSession(headerAccessor);
+    public void logPrivateMessageSubscription(String userId) {
         log.info("User {} subscribed to private messages", userId);
     }
 
     /**
      * Handle subscription to group chat
+     * Note: Clients will subscribe to /topic/group/{groupId} directly
      */
-    @SubscribeMapping("/topic/group/{groupId}")
-    public void subscribeToGroupMessages(@DestinationVariable String groupId, SimpMessageHeaderAccessor headerAccessor) {
-        String userId = getUserIdFromSession(headerAccessor);
+    public void logGroupMessageSubscription(String userId, String groupId) {
         log.info("User {} subscribed to group {}", userId, groupId);
     }
 
     /**
      * Handle join group
+     * Client sends join request to /app/chat.joinGroup
      */
     @MessageMapping("/chat.joinGroup")
     public void joinGroup(@Payload JoinGroupMessage joinGroup, SimpMessageHeaderAccessor headerAccessor) {
@@ -186,13 +180,14 @@ public class WebSocketController {
             }
 
             // Create system message for user joining
-            ChatMessage systemMessage = ChatMessage.builder()
+            ChatMessageDTO systemMessage = ChatMessageDTO.builder()
                     .senderId("SYSTEM")
                     .senderName("System")
                     .content(joinGroup.username() + " joined the group")
-                    .type(ChatMessage.MessageType.SYSTEM)
-                    .chatType(ChatMessage.ChatType.GROUP)
+                    .type(ChatMessageDTO.MessageType.SYSTEM)
+                    .chatType(ChatMessageDTO.ChatType.GROUP)
                     .groupId(joinGroup.groupId())
+                    .createdAt(Instant.now())
                     .build();
 
             // Send system message to Kafka
@@ -205,6 +200,7 @@ public class WebSocketController {
 
     /**
      * Handle leave group
+     * Client sends leave request to /app/chat.leaveGroup
      */
     @MessageMapping("/chat.leaveGroup")
     public void leaveGroup(@Payload LeaveGroupMessage leaveGroup, SimpMessageHeaderAccessor headerAccessor) {
@@ -215,13 +211,14 @@ public class WebSocketController {
             }
 
             // Create system message for user leaving
-            ChatMessage systemMessage = ChatMessage.builder()
+            ChatMessageDTO systemMessage = ChatMessageDTO.builder()
                     .senderId("SYSTEM")
                     .senderName("System")
                     .content(leaveGroup.username() + " left the group")
-                    .type(ChatMessage.MessageType.SYSTEM)
-                    .chatType(ChatMessage.ChatType.GROUP)
+                    .type(ChatMessageDTO.MessageType.SYSTEM)
+                    .chatType(ChatMessageDTO.ChatType.GROUP)
                     .groupId(leaveGroup.groupId())
+                    .createdAt(Instant.now())
                     .build();
 
             // Send system message to Kafka
@@ -229,6 +226,18 @@ public class WebSocketController {
 
         } catch (Exception e) {
             log.error("Error leaving group", e);
+        }
+    }
+
+    /**
+     * Handle file upload notifications
+     * This is called when a file is uploaded and needs to be broadcast as a message
+     */
+    public void broadcastFileMessage(ChatMessageDTO fileMessage) {
+        try {
+            kafkaProducerService.sendChatMessage(fileMessage);
+        } catch (Exception e) {
+            log.error("Error broadcasting file message", e);
         }
     }
 
@@ -245,20 +254,33 @@ public class WebSocketController {
         }
 
         // Try to get from Principal
-        Principal principal = headerAccessor.getUser();
-        if (principal != null) {
-            return principal.getName();
+        Principal user = headerAccessor.getUser();
+        if (user != null) {
+            return user.getName();
         }
 
-        // Fallback: extract from session ID (for demo purposes)
-        String sessionId = headerAccessor.getSessionId();
-        return sessionId != null ? "user_" + sessionId.substring(0, 8) : null;
+        // For development/testing, try to get from headers
+        if (headerAccessor.getSessionAttributes() != null) {
+            Object userHeader = headerAccessor.getSessionAttributes().get("user");
+            if (userHeader != null) {
+                return userHeader.toString();
+            }
+        }
+
+        return null;
     }
 
-    // Message DTOs
+    /**
+     * Generate consistent chat ID for private conversations
+     */
+    private String generatePrivateChatId(String userId1, String userId2) {
+        return userId1.compareTo(userId2) < 0 ? userId1 + ":" + userId2 : userId2 + ":" + userId1;
+    }
+
+    // Message DTOs for WebSocket communication
     public record TypingMessage(String chatId, String chatType, boolean isTyping) {}
     public record ReadReceiptMessage(String messageId, String chatId, String chatType) {}
-    public record UserStatusMessage(String username, String status, long timestamp) {}
+    public record ConnectMessage(String userId, String username) {}
     public record JoinGroupMessage(String groupId, String username) {}
     public record LeaveGroupMessage(String groupId, String username) {}
 }

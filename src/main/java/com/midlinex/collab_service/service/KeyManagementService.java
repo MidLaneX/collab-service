@@ -1,6 +1,7 @@
 package com.midlinex.collab_service.service;
 
 import java.security.NoSuchAlgorithmException;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -11,7 +12,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.midlinex.collab_service.model.EncryptionKey;
+import com.midlinex.collab_service.model.User;
 import com.midlinex.collab_service.repository.EncryptionKeyRepository;
+import com.midlinex.collab_service.repository.UserRepository;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -23,6 +26,7 @@ public class KeyManagementService {
 
     private final EncryptionKeyRepository encryptionKeyRepository;
     private final EncryptionService encryptionService;
+    private final UserRepository userRepository;
 
     /**
      * Generate and store a new encryption key for private chat
@@ -35,19 +39,24 @@ public class KeyManagementService {
                     userId1 + ":" + userId2 : userId2 + ":" + userId1;
 
             // Deactivate existing keys for this chat
-            deactivateExistingKeys(EncryptionKey.ChatType.PRIVATE, chatId);
+            deactivateExistingKeys("PRIVATE", chatId);
 
             SecretKey secretKey = encryptionService.generateKey();
             String keyData = encryptionService.keyToString(secretKey);
 
-            EncryptionKey encryptionKey = EncryptionKey.builder()
-                    .keyData(keyData)
-                    .chatType(EncryptionKey.ChatType.PRIVATE)
-                    .chatId(chatId)
-                    .participants(List.of(userId1, userId2))
-                    .createdBy(createdBy)
-                    .isActive(true)
-                    .build();
+            // Get the user who created the key
+            Optional<User> createdByUser = userRepository.findById(createdBy);
+            if (createdByUser.isEmpty()) {
+                throw new RuntimeException("User not found: " + createdBy);
+            }
+
+            EncryptionKey encryptionKey = new EncryptionKey();
+            encryptionKey.setKeyData(keyData);
+            encryptionKey.setChatType("PRIVATE");
+            encryptionKey.setChatIdentifier(chatId);
+            encryptionKey.setCreatedBy(createdByUser.get());
+            encryptionKey.setCreatedAt(Instant.now());
+            encryptionKey.setIsActive(true);
 
             return encryptionKeyRepository.save(encryptionKey);
         } catch (NoSuchAlgorithmException e) {
@@ -63,19 +72,24 @@ public class KeyManagementService {
     public EncryptionKey generateGroupChatKey(String groupId, List<String> participants, String createdBy) {
         try {
             // Deactivate existing keys for this group
-            deactivateExistingKeys(EncryptionKey.ChatType.GROUP, groupId);
+            deactivateExistingKeys("GROUP", groupId);
 
             SecretKey secretKey = encryptionService.generateKey();
             String keyData = encryptionService.keyToString(secretKey);
 
-            EncryptionKey encryptionKey = EncryptionKey.builder()
-                    .keyData(keyData)
-                    .chatType(EncryptionKey.ChatType.GROUP)
-                    .chatId(groupId)
-                    .participants(participants)
-                    .createdBy(createdBy)
-                    .isActive(true)
-                    .build();
+            // Get the user who created the key
+            Optional<User> createdByUser = userRepository.findById(createdBy);
+            if (createdByUser.isEmpty()) {
+                throw new RuntimeException("User not found: " + createdBy);
+            }
+
+            EncryptionKey encryptionKey = new EncryptionKey();
+            encryptionKey.setKeyData(keyData);
+            encryptionKey.setChatType("GROUP");
+            encryptionKey.setChatIdentifier(groupId);
+            encryptionKey.setCreatedBy(createdByUser.get());
+            encryptionKey.setCreatedAt(Instant.now());
+            encryptionKey.setIsActive(true);
 
             return encryptionKeyRepository.save(encryptionKey);
         } catch (NoSuchAlgorithmException e) {
@@ -90,16 +104,14 @@ public class KeyManagementService {
     public Optional<EncryptionKey> getPrivateChatKey(String userId1, String userId2) {
         String chatId = userId1.compareTo(userId2) < 0 ? 
                 userId1 + ":" + userId2 : userId2 + ":" + userId1;
-        return encryptionKeyRepository.findActiveByChatTypeAndChatId(
-                EncryptionKey.ChatType.PRIVATE, chatId);
+        return encryptionKeyRepository.findActiveByChatTypeAndChatId("PRIVATE", chatId);
     }
 
     /**
      * Get active encryption key for group chat
      */
     public Optional<EncryptionKey> getGroupChatKey(String groupId) {
-        return encryptionKeyRepository.findActiveByChatTypeAndChatId(
-                EncryptionKey.ChatType.GROUP, groupId);
+        return encryptionKeyRepository.findActiveByChatTypeAndChatId("GROUP", groupId);
     }
 
     /**
@@ -132,11 +144,11 @@ public class KeyManagementService {
         
         // Generate new key
         EncryptionKey newKey;
-        if (currentKey.getChatType() == EncryptionKey.ChatType.PRIVATE) {
-            String[] userIds = currentKey.getChatId().split(":");
+        if ("PRIVATE".equals(currentKey.getChatType())) {
+            String[] userIds = currentKey.getChatIdentifier().split(":");
             newKey = generatePrivateChatKey(userIds[0], userIds[1], rotatedBy);
         } else {
-            newKey = generateGroupChatKey(currentKey.getChatId(), currentKey.getParticipants(), rotatedBy);
+            newKey = generateGroupChatKey(currentKey.getChatIdentifier(), List.of(), rotatedBy);
         }
 
         // Deactivate current key
@@ -164,7 +176,7 @@ public class KeyManagementService {
      * Deactivate existing keys for a chat
      */
     @Transactional
-    protected void deactivateExistingKeys(EncryptionKey.ChatType chatType, String chatId) {
+    protected void deactivateExistingKeys(String chatType, String chatId) {
         List<EncryptionKey> existingKeys = encryptionKeyRepository.findByChatTypeAndChatId(chatType, chatId);
         existingKeys.forEach(key -> {
             key.setIsActive(false);
