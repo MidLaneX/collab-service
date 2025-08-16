@@ -38,6 +38,7 @@ public class WebSocketController {
         try {
            
             UUID userId = extractUserId(headerAccessor);
+            log.info("sendMessage called with extracted userId: {}", userId);
 
             // Set sender information
             chatMessage.setSenderId(userId);
@@ -233,25 +234,9 @@ public class WebSocketController {
      * Get user ID from session or Principal
      */
 private UUID extractUserId(SimpMessageHeaderAccessor headerAccessor) {
-    String userIdStr = null;
-    if (headerAccessor.getSessionAttributes() != null) {
-        Object userId = headerAccessor.getSessionAttributes().get("userId");
-        if (userId != null) {
-            userIdStr = userId.toString();
-        }
-    }
-    if (userIdStr == null) {
-        Principal user = headerAccessor.getUser();
-        if (user != null) {
-            userIdStr = user.getName();
-        }
-    }
-    if (userIdStr == null && headerAccessor.getSessionAttributes() != null) {
-        Object userHeader = headerAccessor.getSessionAttributes().get("user");
-        if (userHeader != null) {
-            userIdStr = userHeader.toString();
-        }
-    }
+    String userIdStr = headerAccessor.getFirstNativeHeader("userID"); // <-- must match frontend header key
+    log.info("extractUserId resolved userIdStr: {}", userIdStr);
+
     if (userIdStr == null) {
         return null;
     }

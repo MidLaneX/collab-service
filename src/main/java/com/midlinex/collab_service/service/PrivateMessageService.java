@@ -37,11 +37,15 @@ public class PrivateMessageService {
     @Transactional
     public ChatMessageDTO savePrivateMessage(ChatMessageDTO messageDto) {
         try {
+            // Log incoming IDs for debugging
+            log.info("savePrivateMessage called with senderId: {} recipientId: {}", messageDto.getSenderId(), messageDto.getRecipientId());
+
             // Get users
             Optional<User> senderOpt = userRepository.findById(messageDto.getSenderId());
             Optional<User> recipientOpt = userRepository.findById(messageDto.getRecipientId());
 
             if (senderOpt.isEmpty() || recipientOpt.isEmpty()) {
+                log.error("User lookup failed. senderId: {} recipientId: {}", messageDto.getSenderId(), messageDto.getRecipientId());
                 throw new RuntimeException("Sender or recipient not found");
             }
 
@@ -58,6 +62,8 @@ public class PrivateMessageService {
 
             // Create and save the message entity
             PrivateChatMessage message = new PrivateChatMessage();
+            
+            message.setId(UUID.randomUUID());
             message.setSender(sender);
             message.setRecipient(recipient);
             message.setEncryptedContent(encryptedContent);

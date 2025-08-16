@@ -1,6 +1,8 @@
 package com.midlinex.collab_service.controller;
 
 import java.lang.reflect.Type;
+
+import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
@@ -68,12 +70,11 @@ public class WebSocketControllerIntegrationTest {
 
         // When
         ChatMessageDTO message = ChatMessageDTO.builder()
-                .senderId("testuser1")
-                .senderName("Test User 1")
+                .senderId(UUID.fromString("11111111-1111-1111-1111-111111111111"))
                 .content("Hello from integration test!")
                 .type(ChatMessageDTO.MessageType.TEXT)
                 .chatType(ChatMessageDTO.ChatType.PRIVATE)
-                .recipientId("testuser2")
+                .recipientId(UUID.fromString("22222222-2222-2222-2222-222222222222"))
                 .build();
 
         stompSession.send("/app/chat.sendMessage", message);
@@ -113,12 +114,11 @@ public class WebSocketControllerIntegrationTest {
 
         // When
         ChatMessageDTO message = ChatMessageDTO.builder()
-                .senderId("testuser1")
-                .senderName("Test User 1")
+                .senderId(UUID.fromString("11111111-1111-1111-1111-111111111111"))
                 .content("Hello group from integration test!")
                 .type(ChatMessageDTO.MessageType.TEXT)
                 .chatType(ChatMessageDTO.ChatType.GROUP)
-                .groupId(groupId)
+                .groupId(UUID.fromString(groupId))
                 .build();
 
         stompSession.send("/app/chat.sendMessage", message);
@@ -157,7 +157,7 @@ public class WebSocketControllerIntegrationTest {
 
         // When
         WebSocketController.ConnectMessage connectMessage = 
-                new WebSocketController.ConnectMessage("testuser1", "Test User 1");
+                new WebSocketController.ConnectMessage(UUID.fromString("testuser1"), "Test User 1");
         
         stompSession.send("/app/chat.connect", connectMessage);
 
@@ -203,7 +203,7 @@ public class WebSocketControllerIntegrationTest {
         // Given
         CountDownLatch latch = new CountDownLatch(1);
         AtomicReference<ChatMessageDTO> receivedMessage = new AtomicReference<>();
-        String groupId = "testgroup2";
+        UUID groupId = UUID.fromString("testgroup2");
         
         // Subscribe to group messages to see join message
         stompSession.subscribe("/topic/group/" + groupId, new StompFrameHandler() {
@@ -244,12 +244,11 @@ public class WebSocketControllerIntegrationTest {
     void testInvalidMessage() throws Exception {
         // When - Send invalid message (null content)
         ChatMessageDTO invalidMessage = ChatMessageDTO.builder()
-                .senderId("testuser1")
-                .senderName("Test User 1")
+                .senderId(UUID.fromString("testuser1"))
                 .content(null) // Invalid
                 .type(ChatMessageDTO.MessageType.TEXT)
                 .chatType(ChatMessageDTO.ChatType.PRIVATE)
-                .recipientId("testuser2")
+                .recipientId(UUID.fromString("testuser2"))
                 .build();
 
         // Then - Should not throw exception, just be handled gracefully

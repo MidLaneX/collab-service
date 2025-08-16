@@ -82,14 +82,19 @@ public class KafkaConsumerService {
 
             if ("PRIVATE".equals(typingMessage.chatType())) {
                 // Send to specific user
-                String[] userIds = typingMessage.chatId().split(":");
-                String otherUserId = userIds[0].equals(typingMessage.userId()) ? userIds[1] : userIds[0];
                 
-                messagingTemplate.convertAndSendToUser(
-                    otherUserId,
-                    "/queue/typing",
-                    typingMessage
-                );
+    String[] userIdStrings = typingMessage.chatId().split(":");
+    UUID[] userIds = new UUID[userIdStrings.length];
+    for (int i = 0; i < userIdStrings.length; i++) {
+        userIds[i] = UUID.fromString(userIdStrings[i]);
+    }
+    UUID otherUserId = userIds[0].equals(typingMessage.userId()) ? userIds[1] : userIds[0];
+    
+    messagingTemplate.convertAndSendToUser(
+        otherUserId.toString(),
+        "/queue/typing",
+        typingMessage
+    );
             } else if ("GROUP".equals(typingMessage.chatType())) {
                 // Send to group topic
                 messagingTemplate.convertAndSend(
@@ -120,11 +125,15 @@ public class KafkaConsumerService {
 
             if ("PRIVATE".equals(readReceipt.chatType())) {
                 // Send read receipt to message sender
-                String[] userIds = readReceipt.chatId().split(":");
-                String otherUserId = userIds[0].equals(readReceipt.userId()) ? userIds[1] : userIds[0];
+                String[] userIdStrings = readReceipt.chatId().split(":");
+                UUID[] userIds = new UUID[userIdStrings.length];
+                for (int i = 0; i < userIdStrings.length; i++) {
+                    userIds[i] = UUID.fromString(userIdStrings[i]);
+                }
+                UUID otherUserId = userIds[0].equals(readReceipt.userId()) ? userIds[1] : userIds[0];
                 
                 messagingTemplate.convertAndSendToUser(
-                    otherUserId,
+                    otherUserId.toString(),
                     "/queue/receipts",
                     readReceipt
                 );
@@ -270,7 +279,11 @@ public class KafkaConsumerService {
      * Extract recipient ID from private chat ID
      */
     private String extractRecipientFromChatId(String chatId, UUID senderId) {
-        String[] userIds = chatId.split(":");
-        return userIds[0].equals(senderId) ? userIds[1] : userIds[0];
+        String[] userIdStrings = chatId.split(":");
+        UUID[] userIds = new UUID[userIdStrings.length];
+        for (int i = 0; i < userIdStrings.length; i++) {
+            userIds[i] = UUID.fromString(userIdStrings[i]);
+        }
+        return userIds[0].equals(senderId) ? userIds[1].toString() : userIds[0].toString();
     }
 }
