@@ -1,4 +1,5 @@
 package com.midlinex.collab_service.kafka;
+import java.util.UUID;
 
 import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.kafka.support.Acknowledgment;
@@ -9,8 +10,6 @@ import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.stereotype.Service;
 
 import com.midlinex.collab_service.dto.ChatMessageDTO;
-import com.midlinex.collab_service.service.GroupMessageService;
-import com.midlinex.collab_service.service.PrivateMessageService;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -21,8 +20,6 @@ import lombok.extern.slf4j.Slf4j;
 public class KafkaConsumerService {
 
     private final SimpMessagingTemplate messagingTemplate;
-    private final PrivateMessageService privateMessageService;
-    private final GroupMessageService groupMessageService;
 
     /**
      * Consume chat messages and broadcast to WebSocket clients with error handling
@@ -181,14 +178,13 @@ public class KafkaConsumerService {
             // Create file message and broadcast
             ChatMessageDTO fileMessageDto = ChatMessageDTO.builder()
                     .senderId(fileMessage.uploadedBy())
-                    .senderName(fileMessage.uploadedBy()) // This should be resolved from user service
                     .content("File: " + fileMessage.fileName())
                     .type(ChatMessageDTO.MessageType.FILE)
                     .chatType("PRIVATE".equals(fileMessage.chatType()) ? 
                              ChatMessageDTO.ChatType.PRIVATE : ChatMessageDTO.ChatType.GROUP)
                     .recipientId("PRIVATE".equals(fileMessage.chatType()) ? 
-                                extractRecipientFromChatId(fileMessage.chatId(), fileMessage.uploadedBy()) : null)
-                    .groupId("GROUP".equals(fileMessage.chatType()) ? fileMessage.chatId() : null)
+                                java.util.UUID.fromString(extractRecipientFromChatId(fileMessage.chatId(), fileMessage.uploadedBy())) : null)
+                    .groupId("GROUP".equals(fileMessage.chatType()) ? java.util.UUID.fromString(fileMessage.chatId()) : null)
                     .fileUrl(fileMessage.fileUrl())
                     .fileName(fileMessage.fileName())
                     .chatId(fileMessage.chatId())
@@ -215,14 +211,14 @@ public class KafkaConsumerService {
         try {
             // Send to recipient's private queue
             messagingTemplate.convertAndSendToUser(
-                message.getRecipientId(),
+                message.getRecipientId().toString(),
                 "/queue/messages",
                 message
             );
 
             // Also send to sender for multi-device sync
             messagingTemplate.convertAndSendToUser(
-                message.getSenderId(),
+                message.getSenderId().toString(),
                 "/queue/messages",
                 message
             );
@@ -256,14 +252,14 @@ public class KafkaConsumerService {
     /**
      * Utility methods for broadcasting receipts and status updates
      */
-    public void broadcastReadReceipt(String messageId, String userId, String chatId, String chatType) {
+    public void broadcastReadReceipt(UUID messageId, UUID userId, String chatId, String chatType) {
         KafkaProducerService.ReadReceiptMessage readReceipt = 
             new KafkaProducerService.ReadReceiptMessage(messageId, chatId, chatType, userId, System.currentTimeMillis());
         
         consumeReadReceipt(readReceipt, () -> {});
     }
 
-    public void broadcastUserStatus(String userId, String status) {
+    public void broadcastUserStatus(UUID userId, String status) {
         KafkaProducerService.UserStatusMessage statusMessage = 
             new KafkaProducerService.UserStatusMessage(userId, status, System.currentTimeMillis());
         
@@ -273,7 +269,7 @@ public class KafkaConsumerService {
     /**
      * Extract recipient ID from private chat ID
      */
-    private String extractRecipientFromChatId(String chatId, String senderId) {
+    private String extractRecipientFromChatId(String chatId, UUID senderId) {
         String[] userIds = chatId.split(":");
         return userIds[0].equals(senderId) ? userIds[1] : userIds[0];
     }

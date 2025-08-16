@@ -18,7 +18,7 @@ import java.util.UUID;
 @Table(name = "group_chat_messages", schema = "public")
 public class GroupChatMessage {
     @Id
-    @ColumnDefault("gen_random_uuid()")
+    @GeneratedValue(strategy = GenerationType.UUID)
     @Column(name = "id", nullable = false)
     private UUID id;
 
@@ -27,11 +27,6 @@ public class GroupChatMessage {
     @OnDelete(action = OnDeleteAction.RESTRICT)
     @JoinColumn(name = "sender_id", nullable = false)
     private User sender;
-
-    @Size(max = 255)
-    @NotNull
-    @Column(name = "sender_name", nullable = false)
-    private String senderName;
 
     @NotNull
     @ManyToOne(fetch = FetchType.LAZY, optional = false)

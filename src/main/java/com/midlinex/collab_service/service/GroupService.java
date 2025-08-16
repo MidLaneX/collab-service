@@ -1,5 +1,10 @@
 package com.midlinex.collab_service.service;
 
+import java.time.Instant;
+import java.util.List;
+import java.util.UUID;
+import java.util.stream.Collectors;
+
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -11,11 +16,6 @@ import com.midlinex.collab_service.repository.UserRepository;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-
-import java.time.Instant;
-import java.util.List;
-import java.util.UUID;
-import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
@@ -29,13 +29,13 @@ public class GroupService {
     /**
      * Create a new group
      */
-    public GroupDTO createGroup(String name, String description, String createdByUserId) {
+    public GroupDTO createGroup(String name, String description, UUID createdByUserId) {
         // Find the creator user
         User creator = userRepository.findById(createdByUserId)
                 .orElseThrow(() -> new RuntimeException("Creator user not found"));
 
         Group group = new Group();
-        group.setId(UUID.randomUUID().toString());
+        group.setId(UUID.randomUUID());
         group.setName(name);
         group.setDescription(description);
         group.setCreatedBy(creator);
@@ -52,7 +52,7 @@ public class GroupService {
      * Get group by ID
      */
     @Transactional(readOnly = true)
-    public GroupDTO getGroupById(String groupId) {
+    public GroupDTO getGroupById(UUID groupId) {
         return groupRepository.findById(groupId)
                 .map(this::convertToDTO)
                 .orElse(null);
@@ -61,7 +61,7 @@ public class GroupService {
     /**
      * Update group information
      */
-    public GroupDTO updateGroup(String groupId, String name, String description) {
+    public GroupDTO updateGroup(UUID groupId, String name, String description) {
         Group group = groupRepository.findById(groupId)
                 .orElseThrow(() -> new RuntimeException("Group not found"));
 
@@ -81,7 +81,7 @@ public class GroupService {
     /**
      * Delete group
      */
-    public void deleteGroup(String groupId) {
+    public void deleteGroup(UUID groupId) {
         Group group = groupRepository.findById(groupId)
                 .orElseThrow(() -> new RuntimeException("Group not found"));
 
@@ -92,7 +92,7 @@ public class GroupService {
     /**
      * Add member to group
      */
-    public void addMember(String groupId, String userId) {
+    public void addMember(UUID groupId, UUID userId) {
         groupRepository.findById(groupId)
                 .orElseThrow(() -> new RuntimeException("Group not found"));
 
@@ -105,7 +105,7 @@ public class GroupService {
     /**
      * Remove member from group
      */
-    public void removeMember(String groupId, String userId) {
+    public void removeMember(UUID groupId, UUID userId) {
         groupRepository.findById(groupId)
                 .orElseThrow(() -> new RuntimeException("Group not found"));
 
@@ -117,7 +117,7 @@ public class GroupService {
      * Get group members
      */
     @Transactional(readOnly = true)
-    public List<String> getGroupMembers(String groupId) {
+    public List<String> getGroupMembers(UUID groupId) {
         groupRepository.findById(groupId)
                 .orElseThrow(() -> new RuntimeException("Group not found"));
 
@@ -131,7 +131,7 @@ public class GroupService {
      * Get user's groups
      */
     @Transactional(readOnly = true)
-    public List<GroupDTO> getUserGroups(String userId) {
+    public List<GroupDTO> getUserGroups(UUID userId) {
         // This would require a UserGroup entity or group membership tracking
         // For now, return empty list
         log.info("Getting groups for user {}", userId);

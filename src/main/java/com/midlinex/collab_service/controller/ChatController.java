@@ -1,5 +1,7 @@
 package com.midlinex.collab_service.controller;
 
+import java.util.UUID;
+
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -36,8 +38,8 @@ public class ChatController {
      */
     @GetMapping("/private/{userId1}/{userId2}")
     public ResponseEntity<Page<ChatMessageDTO>> getPrivateMessages(
-            @PathVariable String userId1,
-            @PathVariable String userId2,
+            @PathVariable UUID userId1,
+            @PathVariable UUID userId2,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size
     ) {
@@ -56,7 +58,7 @@ public class ChatController {
      */
     @GetMapping("/group/{groupId}")
     public ResponseEntity<Page<ChatMessageDTO>> getGroupMessages(
-            @PathVariable String groupId,
+            @PathVariable UUID groupId,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size
     ) {
@@ -74,7 +76,7 @@ public class ChatController {
      * Mark private message as read
      */
     @PutMapping("/private/message/{messageId}/read")
-    public ResponseEntity<Void> markPrivateMessageAsRead(@PathVariable String messageId) {
+    public ResponseEntity<Void> markPrivateMessageAsRead(@PathVariable UUID messageId) {
         try {
             privateMessageService.markAsRead(messageId);
             return ResponseEntity.ok().build();
@@ -89,12 +91,12 @@ public class ChatController {
      */
     @PutMapping("/private/message/{messageId}")
     public ResponseEntity<ChatMessageDTO> editPrivateMessage(
-            @PathVariable String messageId,
+            @PathVariable UUID messageId,
             @RequestBody EditMessageRequest request
     ) {
         try {
             ChatMessageDTO editedMessage = privateMessageService.editMessage(
-                    messageId, request.content(), request.userId());
+                    messageId, request.content(), UUID.fromString(request.userId()));
             return ResponseEntity.ok(editedMessage);
         } catch (Exception e) {
             log.error("Error editing private message", e);
@@ -107,8 +109,8 @@ public class ChatController {
      */
     @DeleteMapping("/private/message/{messageId}")
     public ResponseEntity<Void> deletePrivateMessage(
-            @PathVariable String messageId,
-            @RequestParam String userId
+            @PathVariable UUID messageId,
+            @RequestParam UUID userId
     ) {
         try {
             privateMessageService.deleteMessage(messageId, userId);
@@ -124,12 +126,12 @@ public class ChatController {
      */
     @PutMapping("/group/message/{messageId}")
     public ResponseEntity<ChatMessageDTO> editGroupMessage(
-            @PathVariable String messageId,
+            @PathVariable UUID messageId,
             @RequestBody EditMessageRequest request
     ) {
         try {
             ChatMessageDTO editedMessage = groupMessageService.editMessage(
-                    messageId, request.content(), request.userId());
+                    messageId, request.content(), UUID.fromString(request.userId()));
             return ResponseEntity.ok(editedMessage);
         } catch (Exception e) {
             log.error("Error editing group message", e);
@@ -142,8 +144,8 @@ public class ChatController {
      */
     @DeleteMapping("/group/message/{messageId}")
     public ResponseEntity<Void> deleteGroupMessage(
-            @PathVariable String messageId,
-            @RequestParam String userId
+            @PathVariable UUID messageId,
+            @RequestParam UUID userId
     ) {
         try {
             groupMessageService.deleteMessage(messageId, userId);

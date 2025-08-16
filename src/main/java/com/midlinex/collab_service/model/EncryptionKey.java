@@ -18,7 +18,7 @@ import java.util.UUID;
 @Table(name = "encryption_keys", schema = "public")
 public class EncryptionKey {
     @Id
-    @ColumnDefault("gen_random_uuid()")
+    @GeneratedValue(strategy = GenerationType.UUID)
     @Column(name = "id", nullable = false)
     private UUID id;
 

@@ -1,5 +1,6 @@
 package com.midlinex.collab_service.kafka;
 
+import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 
 import org.springframework.beans.factory.annotation.Value;
@@ -60,13 +61,13 @@ public class KafkaProducerService {
     /**
      * Send typing indicator to Kafka
      */
-    public void sendTypingIndicator(String chatId, String chatType, String userId, boolean isTyping) {
+    public void sendTypingIndicator(String chatId, String chatType, UUID userId, boolean isTyping) {
         try {
-            TypingIndicatorMessage typingMessage = new TypingIndicatorMessage(
-                    chatId, chatType, userId, isTyping, System.currentTimeMillis()
-            );
+        TypingIndicatorMessage typingMessage = new TypingIndicatorMessage(
+            chatId, chatType, userId, isTyping, System.currentTimeMillis()
+        );
             
-            String key = chatId;
+            String key = chatId.toString();
             CompletableFuture<SendResult<String, Object>> future = kafkaTemplate.send(typingIndicatorsTopic, key, typingMessage);
             
             future.whenComplete((result, ex) -> {
@@ -84,13 +85,13 @@ public class KafkaProducerService {
     /**
      * Send read receipt to Kafka
      */
-    public void sendReadReceipt(String messageId, String chatId, String chatType, String userId) {
+    public void sendReadReceipt(UUID messageId, String chatId, String chatType, UUID userId) {
         try {
-            ReadReceiptMessage readReceipt = new ReadReceiptMessage(
-                    messageId, chatId, chatType, userId, System.currentTimeMillis()
-            );
+        ReadReceiptMessage readReceipt = new ReadReceiptMessage(
+            messageId, chatId, chatType, userId, System.currentTimeMillis()
+        );
             
-            String key = messageId;
+            String key = messageId.toString();
             CompletableFuture<SendResult<String, Object>> future = kafkaTemplate.send(readReceiptsTopic, key, readReceipt);
             
             future.whenComplete((result, ex) -> {
@@ -108,13 +109,13 @@ public class KafkaProducerService {
     /**
      * Send user status update to Kafka
      */
-    public void sendUserStatus(String userId, String status) {
+    public void sendUserStatus(UUID userId, String status) {
         try {
             UserStatusMessage statusMessage = new UserStatusMessage(
                     userId, status, System.currentTimeMillis()
             );
             
-            String key = userId;
+            String key = userId.toString();
             CompletableFuture<SendResult<String, Object>> future = kafkaTemplate.send(userStatusTopic, key, statusMessage);
             
             future.whenComplete((result, ex) -> {
@@ -132,13 +133,13 @@ public class KafkaProducerService {
     /**
      * Send file upload notification to Kafka
      */
-    public void sendFileUploadNotification(String fileId, String uploadedBy, String chatId, String chatType, String fileName, String fileUrl) {
+    public void sendFileUploadNotification(UUID fileId ,UUID uploadedBy, String chatId, String chatType, String fileName, String fileUrl) {
         try {
-            FileUploadMessage fileMessage = new FileUploadMessage(
-                    fileId, uploadedBy, chatId, chatType, fileName, fileUrl, System.currentTimeMillis()
-            );
+        FileUploadMessage fileMessage = new FileUploadMessage(
+            fileId, uploadedBy, chatId, chatType, fileName, fileUrl, System.currentTimeMillis()
+        );
             
-            String key = fileId;
+            String key = fileId.toString();
             CompletableFuture<SendResult<String, Object>> future = kafkaTemplate.send(fileUploadsTopic, key, fileMessage);
             
             future.whenComplete((result, ex) -> {
@@ -159,45 +160,45 @@ public class KafkaProducerService {
     private String generateMessageKey(ChatMessageDTO message) {
         if (message.getChatType() == ChatMessageDTO.ChatType.PRIVATE) {
             // For private messages, use consistent ordering between two users
-            String userId1 = message.getSenderId();
-            String userId2 = message.getRecipientId();
+            UUID userId1 = message.getSenderId();
+            UUID userId2 = message.getRecipientId();
             return userId1.compareTo(userId2) < 0 ? userId1 + ":" + userId2 : userId2 + ":" + userId1;
         } else {
             // For group messages, use group ID
-            return message.getGroupId();
+            return message.getGroupId().toString();
         }
     }
 
     // Message DTOs for Kafka
     public record TypingIndicatorMessage(
-            String chatId,
-            String chatType,
-            String userId,
-            boolean isTyping,
-            long timestamp
+        String chatId,
+        String chatType,
+        UUID userId,
+        boolean isTyping,
+        long timestamp
     ) {}
 
     public record ReadReceiptMessage(
-            String messageId,
-            String chatId,
-            String chatType,
-            String userId,
-            long timestamp
+        UUID messageId,
+        String chatId,
+        String chatType,
+        UUID userId,
+        long timestamp
     ) {}
 
     public record UserStatusMessage(
-            String userId,
-            String status,
-            long timestamp
+        UUID userId,
+        String status,
+        long timestamp
     ) {}
 
     public record FileUploadMessage(
-            String fileId,
-            String uploadedBy,
-            String chatId,
-            String chatType,
-            String fileName,
-            String fileUrl,
-            long timestamp
+        UUID fileId,
+        UUID uploadedBy,
+        String chatId,
+        String chatType,
+        String fileName,
+        String fileUrl,
+        long timestamp
     ) {}
 }

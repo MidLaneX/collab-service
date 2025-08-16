@@ -28,11 +28,6 @@ public class PrivateChatMessage {
     @JoinColumn(name = "sender_id", nullable = false)
     private User sender;
 
-    @Size(max = 255)
-    @NotNull
-    @Column(name = "sender_name", nullable = false)
-    private String senderName;
-
     @NotNull
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @OnDelete(action = OnDeleteAction.RESTRICT)

@@ -7,7 +7,7 @@ CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
 -- Stores information about each registered user relevant to the messaging application.
 -- User authentication and core user data are managed by a dedicated User Service.
 CREATE TABLE IF NOT EXISTS users (
-    id VARCHAR(255) PRIMARY KEY, -- Unique user ID (from User Service)
+    id UUID PRIMARY KEY, -- Unique user ID (from User Service)
     username VARCHAR(255) NOT NULL UNIQUE, -- Unique username for display (synced from User Service)
     email VARCHAR(255) UNIQUE, -- User's email address (optional, if synced from User Service for display/contact)
     public_key TEXT, -- User's public key for End-to-End Encryption (E2EE) (synced from User Service or generated client-side and stored here)
@@ -27,10 +27,10 @@ CREATE INDEX IF NOT EXISTS idx_users_status ON users(status);
 -- 🏘️ Groups Table
 -- Stores information about chat groups.
 CREATE TABLE IF NOT EXISTS groups (
-    id VARCHAR(255) PRIMARY KEY, -- Unique group ID
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(), -- Unique group ID (changed to UUID for consistency and better management)
     name VARCHAR(255) NOT NULL, -- Name of the group
     description TEXT, -- Optional description of the group
-    created_by VARCHAR(255) NOT NULL, -- User ID of the group creator
+    created_by UUID NOT NULL, -- User ID of the group creator (changed to UUID)
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP, -- Timestamp when the group was created
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP, -- Timestamp of last update
     FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE RESTRICT -- Prevent deleting user if they created a group
@@ -45,8 +45,8 @@ CREATE INDEX IF NOT EXISTS idx_groups_created_by ON groups(created_by);
 -- 🧑‍🤝‍🧑 Group Members Table
 -- Junction table to manage which users belong to which groups.
 CREATE TABLE IF NOT EXISTS group_members (
-    group_id VARCHAR(255) NOT NULL,
-    user_id VARCHAR(255) NOT NULL,
+    group_id UUID NOT NULL,
+    user_id UUID NOT NULL,
     joined_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP, -- Timestamp when the user joined the group
     role VARCHAR(50) DEFAULT 'member' CHECK (role IN ('member', 'admin')), -- User's role in the group
     PRIMARY KEY (group_id, user_id), -- Composite primary key
@@ -67,7 +67,7 @@ CREATE TABLE IF NOT EXISTS encryption_keys (
     key_data TEXT NOT NULL, -- The actual encryption key material (e.g., symmetric key, or encrypted symmetric key)
     chat_type VARCHAR(50) NOT NULL CHECK (chat_type IN ('PRIVATE', 'GROUP')), -- Type of chat this key is for
     chat_identifier VARCHAR(255) NOT NULL, -- For PRIVATE: concatenated user IDs (e.g., 'user1_user2'), For GROUP: group_id
-    created_by VARCHAR(255) NOT NULL, -- User ID who created/initiated this key
+    created_by UUID NOT NULL, -- User ID who created/initiated this key (changed to UUID)
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP, -- Timestamp when the key was generated
     expires_at TIMESTAMP, -- Optional timestamp for key expiration/rotation
     is_active BOOLEAN NOT NULL DEFAULT TRUE, -- Flag indicating if the key is currently active
@@ -86,7 +86,7 @@ CREATE INDEX IF NOT EXISTS idx_encryption_keys_created_at ON encryption_keys(cre
 -- Junction table to link encryption keys to the users who have access to them.
 CREATE TABLE IF NOT EXISTS key_participants (
     key_id UUID NOT NULL,
-    user_id VARCHAR(255) NOT NULL,
+    user_id UUID NOT NULL, -- Changed to UUID
     PRIMARY KEY (key_id, user_id), -- Composite primary key
     FOREIGN KEY (key_id) REFERENCES encryption_keys(id) ON DELETE CASCADE, -- If key is deleted, remove participants
     FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE -- If user is deleted, remove from key participants
@@ -101,9 +101,8 @@ CREATE INDEX IF NOT EXISTS idx_key_participants_user_id ON key_participants(user
 -- Stores messages exchanged in one-on-one private chats.
 CREATE TABLE IF NOT EXISTS private_chat_messages (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(), -- Unique message ID
-    sender_id VARCHAR(255) NOT NULL, -- User ID of the sender
-    sender_name VARCHAR(255) NOT NULL, -- Display name of the sender
-    recipient_id VARCHAR(255) NOT NULL, -- User ID of the recipient
+    sender_id UUID NOT NULL, -- User ID of the sender (added NOT NULL)
+    recipient_id UUID NOT NULL, -- User ID of the recipient (changed from UUIDz to UUID, added NOT NULL)
     encrypted_content TEXT, -- Encrypted message content
     type VARCHAR(50) NOT NULL CHECK (type IN ('TEXT', 'FILE', 'IMAGE', 'SYSTEM')), -- Type of message
     encryption_key_id UUID, -- Foreign key to encryption_keys if message is encrypted
@@ -130,9 +129,8 @@ CREATE INDEX IF NOT EXISTS idx_private_chat_messages_type ON private_chat_messag
 -- Stores messages exchanged in group chats.
 CREATE TABLE IF NOT EXISTS group_chat_messages (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(), -- Unique message ID
-    sender_id VARCHAR(255) NOT NULL, -- User ID of the sender
-    sender_name VARCHAR(255) NOT NULL, -- Display name of the sender
-    group_id VARCHAR(255) NOT NULL, -- Group ID where the message was sent
+    sender_id UUID NOT NULL, -- User ID of the sender (changed to UUID)
+    group_id UUID NOT NULL, -- Group ID where the message was sent (changed to UUID)
     encrypted_content TEXT, -- Encrypted message content
     type VARCHAR(50) NOT NULL CHECK (type IN ('TEXT', 'FILE', 'IMAGE', 'SYSTEM')), -- Type of message
     encryption_key_id UUID, -- Foreign key to encryption_keys if message is encrypted
@@ -156,7 +154,7 @@ CREATE INDEX IF NOT EXISTS idx_group_chat_messages_type ON group_chat_messages(t
 -- Tracks delivery and read status for each recipient of a group message.
 CREATE TABLE IF NOT EXISTS message_recipients (
     message_id UUID NOT NULL,
-    recipient_id VARCHAR(255) NOT NULL,
+    recipient_id UUID NOT NULL, -- Changed to UUID
     delivered_at TIMESTAMP,
     read_at TIMESTAMP,
     PRIMARY KEY (message_id, recipient_id), -- Composite primary key
@@ -182,14 +180,14 @@ CREATE TABLE IF NOT EXISTS file_metadata (
     file_url VARCHAR(1000) NOT NULL, -- Public URL to access the file
     bucket_name VARCHAR(255) NOT NULL, -- Name of the cloud storage bucket
     object_key VARCHAR(1000) NOT NULL UNIQUE, -- Unique key/path of the object in the bucket
-    uploaded_by VARCHAR(255) NOT NULL, -- User ID who uploaded the file
+    uploaded_by UUID NOT NULL, -- User ID who uploaded the file (changed to UUID)
     private_message_id UUID, -- Foreign key to private_chat_messages (nullable)
     group_message_id UUID, -- Foreign key to group_chat_messages (nullable)
     is_encrypted BOOLEAN NOT NULL DEFAULT FALSE, -- Flag if the file content itself is encrypted at rest
     encryption_key_id UUID, -- Foreign key to encryption_keys if the file is encrypted
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP, -- Timestamp when the file was uploaded
     expires_at TIMESTAMP, -- Optional expiration timestamp for temporary files
-    
+
     -- Constraint to ensure file is linked to either a private or group message, but not both
     CONSTRAINT chk_message_link CHECK (
         (private_message_id IS NOT NULL AND group_message_id IS NULL) OR
@@ -215,25 +213,27 @@ CREATE INDEX IF NOT EXISTS idx_file_metadata_content_type ON file_metadata(conte
 -- 📚 Sample Data (Optional)
 ----------------------------------------------------------------------------------------------------------
 
+-- Clean up existing tables to avoid conflicts if running multiple times
+TRUNCATE TABLE file_metadata, message_recipients, group_chat_messages, private_chat_messages, key_participants, encryption_keys, group_members, groups, users CASCADE;
+
 -- Insert Sample Users
--- Note: password_hash is no longer present. User IDs, usernames, and public keys would be synced from the User Service.
 INSERT INTO users (id, username, email, public_key, status) VALUES
-('user1_id', 'AliceSmith', 'alice@example.com', '-----BEGIN PUBLIC KEY-----AlicePublicKey-----END PUBLIC KEY-----', 'online'),
-('user2_id', 'BobJohnson', 'bob@example.com', '-----BEGIN PUBLIC KEY-----BobPublicKey-----END PUBLIC KEY-----', 'online'),
-('user3_id', 'CharlieBrown', 'charlie@example.com', '-----BEGIN PUBLIC KEY-----CharliePublicKey-----END PUBLIC KEY-----', 'offline');
+('a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11', 'AliceSmith', 'alice@example.com', '-----BEGIN PUBLIC KEY-----AlicePublicKey-----END PUBLIC KEY-----', 'online'),
+('b0eebc99-9c0b-4ef8-bb6d-6bb9bd380a12', 'BobJohnson', 'bob@example.com', '-----BEGIN PUBLIC KEY-----BobPublicKey-----END PUBLIC KEY-----', 'online'),
+('c0eebc99-9c0b-4ef8-bb6d-6bb9bd380a13', 'CharlieBrown', 'charlie@example.com', '-----BEGIN PUBLIC KEY-----CharliePublicKey-----END PUBLIC KEY-----', 'offline');
 
 -- Insert Sample Groups
 INSERT INTO groups (id, name, description, created_by) VALUES
-('group1_id', 'Dev Team Chat', 'Discussions for the development team', 'user1_id'),
-('group2_id', 'Friends Hangout', 'Casual chat for friends', 'user2_id');
+('d0eebc99-9c0b-4ef8-bb6d-6bb9bd380a14', 'Dev Team Chat', 'Discussions for the development team', 'a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11'),
+('e0eebc99-9c0b-4ef8-bb6d-6bb9bd380a15', 'Friends Hangout', 'Casual chat for friends', 'b0eebc99-9c0b-4ef8-bb6d-6bb9bd380a12');
 
 -- Insert Sample Group Members
 INSERT INTO group_members (group_id, user_id, role) VALUES
-('group1_id', 'user1_id', 'admin'),
-('group1_id', 'user2_id', 'member'),
-('group2_id', 'user1_id', 'member'),
-('group2_id', 'user2_id', 'admin'),
-('group2_id', 'user3_id', 'member');
+('d0eebc99-9c0b-4ef8-bb6d-6bb9bd380a14', 'a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11', 'admin'),
+('d0eebc99-9c0b-4ef8-bb6d-6bb9bd380a14', 'b0eebc99-9c0b-4ef8-bb6d-6bb9bd380a12', 'member'),
+('e0eebc99-9c0b-4ef8-bb6d-6bb9bd380a15', 'a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11', 'member'),
+('e0eebc99-9c0b-4ef8-bb6d-6bb9bd380a15', 'b0eebc99-9c0b-4ef8-bb6d-6bb9bd380a12', 'admin'),
+('e0eebc99-9c0b-4ef8-bb6d-6bb9bd380a15', 'c0eebc99-9c0b-4ef8-bb6d-6bb9bd380a13', 'member');
 
 -- Insert Sample Encryption Keys
 -- (These would typically be generated client-side, but for schema demo, we'll insert dummy data)
@@ -242,43 +242,42 @@ INSERT INTO group_members (group_id, user_id, role) VALUES
 -- encrypted once with Alice's public key and once with Bob's public key, and stored in a way that
 -- each can retrieve their encrypted version. For simplicity, we're just showing a placeholder.
 INSERT INTO encryption_keys (id, key_data, chat_type, chat_identifier, created_by, is_active) VALUES
-(gen_random_uuid(), 'encrypted_symmetric_key_for_alice_bob_chat', 'PRIVATE', 'user1_id_user2_id', 'user1_id', TRUE),
-(gen_random_uuid(), 'encrypted_symmetric_key_for_dev_team_group', 'GROUP', 'group1_id', 'user1_id', TRUE);
+('f0eebc99-9c0b-4ef8-bb6d-6bb9bd380a16', 'encrypted_symmetric_key_for_alice_bob_chat', 'PRIVATE', 'a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11_b0eebc99-9c0b-4ef8-bb6d-6bb9bd380a12', 'a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11', TRUE),
+('a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a17', 'encrypted_symmetric_key_for_dev_team_group', 'GROUP', 'd0eebc99-9c0b-4ef8-bb6d-6bb9bd380a14', 'a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11', TRUE);
 
 -- Insert Sample Key Participants (linking users to the keys they can access)
 -- These entries signify that 'user1_id' and 'user2_id' can access the private chat key,
 -- and 'user1_id' and 'user2_id' can access the group chat key.
 INSERT INTO key_participants (key_id, user_id) VALUES
-((SELECT id FROM encryption_keys WHERE chat_identifier = 'user1_id_user2_id' AND chat_type = 'PRIVATE' LIMIT 1), 'user1_id'),
-((SELECT id FROM encryption_keys WHERE chat_identifier = 'user1_id_user2_id' AND chat_type = 'PRIVATE' LIMIT 1), 'user2_id'),
-((SELECT id FROM encryption_keys WHERE chat_identifier = 'group1_id' AND chat_type = 'GROUP' LIMIT 1), 'user1_id'),
-((SELECT id FROM encryption_keys WHERE chat_identifier = 'group1_id' AND chat_type = 'GROUP' LIMIT 1), 'user2_id');
+('f0eebc99-9c0b-4ef8-bb6d-6bb9bd380a16', 'a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11'),
+('f0eebc99-9c0b-4ef8-bb6d-6bb9bd380a16', 'b0eebc99-9c0b-4ef8-bb6d-6bb9bd380a12'),
+('a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a17', 'a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11'),
+('a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a17', 'b0eebc99-9c0b-4ef8-bb6d-6bb9bd380a12');
 
 
 -- Insert Sample Private Chat Messages
 -- content is NULL as it's encrypted, encrypted_content holds the actual ciphertext
-INSERT INTO private_chat_messages (sender_id, sender_name, recipient_id, encrypted_content, type, encryption_key_id) VALUES
-('user1_id', 'AliceSmith', 'user2_id', 'encrypted_message_from_alice_to_bob_1', 'TEXT', (SELECT id FROM encryption_keys WHERE chat_identifier = 'user1_id_user2_id' AND chat_type = 'PRIVATE' LIMIT 1)),
-('user2_id', 'BobJohnson', 'user1_id', 'encrypted_message_from_bob_to_alice_1', 'TEXT', (SELECT id FROM encryption_keys WHERE chat_identifier = 'user1_id_user2_id' AND chat_type = 'PRIVATE' LIMIT 1));
+INSERT INTO private_chat_messages (sender_id, recipient_id, encrypted_content, type, encryption_key_id) VALUES
+('a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11', 'b0eebc99-9c0b-4ef8-bb6d-6bb9bd380a12', 'encrypted_message_from_alice_to_bob_1', 'TEXT', 'f0eebc99-9c0b-4ef8-bb6d-6bb9bd380a16'),
+('b0eebc99-9c0b-4ef8-bb6d-6bb9bd380a12', 'a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11', 'encrypted_message_from_bob_to_alice_1', 'TEXT', 'f0eebc99-9c0b-4ef8-bb6d-6bb9bd380a16');
 
 
 -- Insert Sample Group Chat Messages
 -- content is NULL as it's encrypted, encrypted_content holds the actual ciphertext
-INSERT INTO group_chat_messages (sender_id, sender_name, group_id, encrypted_content, type, encryption_key_id) VALUES
-('user1_id', 'AliceSmith', 'group1_id', 'encrypted_group_message_from_alice_1', 'TEXT', (SELECT id FROM encryption_keys WHERE chat_identifier = 'group1_id' AND chat_type = 'GROUP' LIMIT 1)),
-('user2_id', 'BobJohnson', 'group1_id', 'encrypted_group_message_from_bob_1', 'TEXT', (SELECT id FROM encryption_keys WHERE chat_identifier = 'group1_id' AND chat_type = 'GROUP' LIMIT 1));
+INSERT INTO group_chat_messages (sender_id, group_id, encrypted_content, type, encryption_key_id) VALUES
+('a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11', 'd0eebc99-9c0b-4ef8-bb6d-6bb9bd380a14', 'encrypted_group_message_from_alice_1', 'TEXT', 'a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a17'),
+('b0eebc99-9c0b-4ef8-bb6d-6bb9bd380a12', 'd0eebc99-9c0b-4ef8-bb6d-6bb9bd380a14', 'encrypted_group_message_from_bob_1', 'TEXT', 'a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a17');
 
 -- Insert Sample Message Recipients (for group messages)
 -- Assuming the first group message UUID is group_msg1_id from the previous insert
 INSERT INTO message_recipients (message_id, recipient_id, delivered_at, read_at) VALUES
-((SELECT id FROM group_chat_messages WHERE sender_id = 'user1_id' AND group_id = 'group1_id' LIMIT 1), 'user2_id', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
-((SELECT id FROM group_chat_messages WHERE sender_id = 'user1_id' AND group_id = 'group1_id' LIMIT 1), 'user3_id', CURRENT_TIMESTAMP, NULL);
+((SELECT id FROM group_chat_messages WHERE sender_id = 'a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11' AND group_id = 'd0eebc99-9c0b-4ef8-bb6d-6bb9bd380a14' LIMIT 1), 'b0eebc99-9c0b-4ef8-bb6d-6bb9bd380a12', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
+((SELECT id FROM group_chat_messages WHERE sender_id = 'a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11' AND group_id = 'd0eebc99-9c0b-4ef8-bb6d-6bb9bd380a14' LIMIT 1), 'c0eebc99-9c0b-4ef8-bb6d-6bb9bd380a13', CURRENT_TIMESTAMP, NULL);
 
 
 -- Insert Sample File Metadata
 INSERT INTO file_metadata (original_filename, stored_filename, file_size, content_type, file_url, bucket_name, object_key, uploaded_by, private_message_id, is_encrypted, encryption_key_id) VALUES
-('document.pdf', 'doc_abc_123.pdf', 102400, 'application/pdf', 'https://cloudstorage.com/bucket/doc_abc_123.pdf', 'my-chat-files', 'doc_abc_123.pdf', 'user1_id', (SELECT id FROM private_chat_messages WHERE sender_id = 'user1_id' AND recipient_id = 'user2_id' LIMIT 1), TRUE, (SELECT id FROM encryption_keys WHERE chat_identifier = 'user1_id_user2_id' AND chat_type = 'PRIVATE' LIMIT 1));
+('document.pdf', 'doc_abc_123.pdf', 102400, 'application/pdf', 'https://cloudstorage.com/bucket/doc_abc_123.pdf', 'my-chat-files', 'doc_abc_123.pdf', 'a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11', (SELECT id FROM private_chat_messages WHERE sender_id = 'a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11' AND recipient_id = 'b0eebc99-9c0b-4ef8-bb6d-6bb9bd380a12' LIMIT 1), TRUE, 'f0eebc99-9c0b-4ef8-bb6d-6bb9bd380a16');
 
 INSERT INTO file_metadata (original_filename, stored_filename, file_size, content_type, file_url, bucket_name, object_key, uploaded_by, group_message_id, is_encrypted, encryption_key_id) VALUES
-('team_photo.jpg', 'photo_xyz_456.jpg', 512000, 'image/jpeg', 'https://cloudstorage.com/bucket/photo_xyz_456.jpg', 'my-chat-files', 'photo_xyz_456.jpg', 'user2_id', (SELECT id FROM group_chat_messages WHERE sender_id = 'user2_id' AND group_id = 'group1_id' LIMIT 1), TRUE, (SELECT id FROM encryption_keys WHERE chat_identifier = 'group1_id' AND chat_type = 'GROUP' LIMIT 1));
-
+('team_photo.jpg', 'photo_xyz_456.jpg', 512000, 'image/jpeg', 'https://cloudstorage.com/bucket/photo_xyz_456.jpg', 'my-chat-files', 'photo_xyz_456.jpg', 'b0eebc99-9c0b-4ef8-bb6d-6bb9bd380a12', (SELECT id FROM group_chat_messages WHERE sender_id = 'b0eebc99-9c0b-4ef8-bb6d-6bb9bd380a12' AND group_id = 'd0eebc99-9c0b-4ef8-bb6d-6bb9bd380a14' LIMIT 1), TRUE, 'a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a17');

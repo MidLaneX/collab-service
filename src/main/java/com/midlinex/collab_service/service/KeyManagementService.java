@@ -32,7 +32,7 @@ public class KeyManagementService {
      * Generate and store a new encryption key for private chat
      */
     @Transactional
-    public EncryptionKey generatePrivateChatKey(String userId1, String userId2, String createdBy) {
+    public EncryptionKey generatePrivateChatKey(UUID userId1, UUID userId2, UUID createdBy) {
         try {
             // Create a unique chat ID for private messages (sorted to ensure consistency)
             String chatId = userId1.compareTo(userId2) < 0 ? 
@@ -69,10 +69,10 @@ public class KeyManagementService {
      * Generate and store a new encryption key for group chat
      */
     @Transactional
-    public EncryptionKey generateGroupChatKey(String groupId, List<String> participants, String createdBy) {
+    public EncryptionKey generateGroupChatKey(UUID groupId, List<UUID> participants, UUID createdBy) {
         try {
             // Deactivate existing keys for this group
-            deactivateExistingKeys("GROUP", groupId);
+            deactivateExistingKeys("GROUP", groupId.toString());
 
             SecretKey secretKey = encryptionService.generateKey();
             String keyData = encryptionService.keyToString(secretKey);
@@ -86,7 +86,7 @@ public class KeyManagementService {
             EncryptionKey encryptionKey = new EncryptionKey();
             encryptionKey.setKeyData(keyData);
             encryptionKey.setChatType("GROUP");
-            encryptionKey.setChatIdentifier(groupId);
+            encryptionKey.setChatIdentifier(groupId.toString());
             encryptionKey.setCreatedBy(createdByUser.get());
             encryptionKey.setCreatedAt(Instant.now());
             encryptionKey.setIsActive(true);
@@ -101,7 +101,7 @@ public class KeyManagementService {
     /**
      * Get active encryption key for private chat
      */
-    public Optional<EncryptionKey> getPrivateChatKey(String userId1, String userId2) {
+    public Optional<EncryptionKey> getPrivateChatKey(UUID userId1, UUID userId2) {
         String chatId = userId1.compareTo(userId2) < 0 ? 
                 userId1 + ":" + userId2 : userId2 + ":" + userId1;
         return encryptionKeyRepository.findActiveByChatTypeAndChatId("PRIVATE", chatId);
@@ -110,14 +110,14 @@ public class KeyManagementService {
     /**
      * Get active encryption key for group chat
      */
-    public Optional<EncryptionKey> getGroupChatKey(String groupId) {
-        return encryptionKeyRepository.findActiveByChatTypeAndChatId("GROUP", groupId);
+    public Optional<EncryptionKey> getGroupChatKey(UUID groupId) {
+        return encryptionKeyRepository.findActiveByChatTypeAndChatId("GROUP", groupId.toString());
     }
 
     /**
      * Get or create encryption key for private chat
      */
-    public EncryptionKey getOrCreatePrivateChatKey(String userId1, String userId2, String createdBy) {
+    public EncryptionKey getOrCreatePrivateChatKey(UUID userId1, UUID userId2, UUID createdBy) {
         Optional<EncryptionKey> existingKey = getPrivateChatKey(userId1, userId2);
         return existingKey.orElseGet(() -> generatePrivateChatKey(userId1, userId2, createdBy));
     }
@@ -125,7 +125,7 @@ public class KeyManagementService {
     /**
      * Get or create encryption key for group chat
      */
-    public EncryptionKey getOrCreateGroupChatKey(String groupId, List<String> participants, String createdBy) {
+    public EncryptionKey getOrCreateGroupChatKey(UUID groupId, List<UUID> participants, UUID createdBy) {
         Optional<EncryptionKey> existingKey = getGroupChatKey(groupId);
         return existingKey.orElseGet(() -> generateGroupChatKey(groupId, participants, createdBy));
     }
@@ -134,8 +134,8 @@ public class KeyManagementService {
      * Rotate encryption key (generate new key and deactivate old one)
      */
     @Transactional
-    public EncryptionKey rotateKey(String keyId, String rotatedBy) {
-        Optional<EncryptionKey> currentKeyOpt = encryptionKeyRepository.findById(UUID.fromString(keyId));
+    public EncryptionKey rotateKey(UUID keyId, UUID rotatedBy) {
+        Optional<EncryptionKey> currentKeyOpt = encryptionKeyRepository.findById(keyId);
         if (currentKeyOpt.isEmpty()) {
             throw new RuntimeException("Encryption key not found: " + keyId);
         }
@@ -145,10 +145,11 @@ public class KeyManagementService {
         // Generate new key
         EncryptionKey newKey;
         if ("PRIVATE".equals(currentKey.getChatType())) {
-            String[] userIds = currentKey.getChatIdentifier().split(":");
-            newKey = generatePrivateChatKey(userIds[0], userIds[1], rotatedBy);
+            String[] idParts = currentKey.getChatIdentifier().split(":");
+            UUID[] userIds = new UUID[] { UUID.fromString(idParts[0]), UUID.fromString(idParts[1]) };
+         newKey = generatePrivateChatKey(userIds[0], userIds[1], rotatedBy);
         } else {
-            newKey = generateGroupChatKey(currentKey.getChatIdentifier(), List.of(), rotatedBy);
+            newKey = generateGroupChatKey(UUID.fromString(currentKey.getChatIdentifier()), List.of(), rotatedBy);
         }
 
         // Deactivate current key
@@ -168,7 +169,7 @@ public class KeyManagementService {
     /**
      * Get all active keys for a user
      */
-    public List<EncryptionKey> getUserActiveKeys(String userId) {
+    public List<EncryptionKey> getUserActiveKeys(UUID userId) {
         return encryptionKeyRepository.findActiveKeysByParticipant(userId);
     }
 

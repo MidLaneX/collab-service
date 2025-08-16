@@ -3,28 +3,26 @@ package com.midlinex.collab_service.model;
 import jakarta.persistence.Column;
 import jakarta.persistence.Embeddable;
 import jakarta.validation.constraints.NotNull;
-import jakarta.validation.constraints.Size;
 import lombok.Getter;
 import lombok.Setter;
 import org.hibernate.Hibernate;
 
 import java.io.Serializable;
 import java.util.Objects;
+import java.util.UUID;
 
 @Getter
 @Setter
 @Embeddable
 public class GroupMemberId implements Serializable {
-    private static final long serialVersionUID = 8896790656674294958L;
-    @Size(max = 255)
+    private static final long serialVersionUID = -6538801901884690504L;
     @NotNull
     @Column(name = "group_id", nullable = false)
-    private String groupId;
+    private UUID groupId;
 
-    @Size(max = 255)
     @NotNull
     @Column(name = "user_id", nullable = false)
-    private String userId;
+    private UUID userId;
 
     @Override
     public boolean equals(Object o) {

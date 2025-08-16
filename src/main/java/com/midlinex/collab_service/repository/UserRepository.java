@@ -2,6 +2,7 @@ package com.midlinex.collab_service.repository;
 
 import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -12,7 +13,7 @@ import org.springframework.stereotype.Repository;
 import com.midlinex.collab_service.model.User;
 
 @Repository
-public interface UserRepository extends JpaRepository<User, String> {
+public interface UserRepository extends JpaRepository<User, UUID> {
     
     Optional<User> findByEmail(String email);
     
@@ -35,7 +36,7 @@ public interface UserRepository extends JpaRepository<User, String> {
            "WHERE (p.sender.id = :userId OR p.recipient.id = :userId) " +
            "AND u.id != :userId " +
            "ORDER BY u.id")
-    List<User> findUsersWithRecentMessages(@Param("userId") String userId, Pageable pageable);
+    List<User> findUsersWithRecentMessages(@Param("userId") UUID userId, Pageable pageable);
     
     /**
      * Count users who have had private message conversations with the given user
@@ -44,5 +45,5 @@ public interface UserRepository extends JpaRepository<User, String> {
            "JOIN PrivateChatMessage p ON (p.sender.id = u.id OR p.recipient.id = u.id) " +
            "WHERE (p.sender.id = :userId OR p.recipient.id = :userId) " +
            "AND u.id != :userId")
-    Long countUsersWithMessages(@Param("userId") String userId);
+    Long countUsersWithMessages(@Param("userId") UUID userId);
 }

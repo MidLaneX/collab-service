@@ -22,12 +22,12 @@ public interface PrivateChatMessageRepository extends JpaRepository<PrivateChatM
            "(m.sender.id = :userId2 AND m.recipient.id = :userId1)) " +
            "ORDER BY m.createdAt DESC")
     Page<PrivateChatMessage> findPrivateMessagesBetweenUsers(
-            @Param("userId1") String userId1, 
-            @Param("userId2") String userId2, 
+            @Param("userId1") UUID userId1, 
+            @Param("userId2") UUID userId2, 
             Pageable pageable);
 
     // Find messages by sender
-    List<PrivateChatMessage> findBySenderIdOrderByCreatedAtDesc(String senderId);
+    List<PrivateChatMessage> findBySenderIdOrderByCreatedAtDesc(UUID senderId);
 
     // Find messages after a certain timestamp
     @Query("SELECT m FROM PrivateChatMessage m WHERE " +
@@ -36,19 +36,19 @@ public interface PrivateChatMessageRepository extends JpaRepository<PrivateChatM
            "(m.sender.id = :recipientId AND m.recipient.id = :userId)) " +
            "ORDER BY m.createdAt ASC")
     List<PrivateChatMessage> findNewMessages(
-            @Param("userId") String userId,
-            @Param("recipientId") String recipientId,
+            @Param("userId") UUID userId,
+            @Param("recipientId") UUID recipientId,
             @Param("timestamp") Instant timestamp);
 
     // Find unread messages for a user
     @Query("SELECT m FROM PrivateChatMessage m WHERE " +
            "m.readAt IS NULL AND m.recipient.id = :userId")
-    List<PrivateChatMessage> findUnreadMessages(@Param("userId") String userId);
+    List<PrivateChatMessage> findUnreadMessages(@Param("userId") UUID userId);
 
     // Count unread messages
     @Query("SELECT COUNT(m) FROM PrivateChatMessage m WHERE " +
            "m.readAt IS NULL AND m.recipient.id = :userId")
-    Long countUnreadMessages(@Param("userId") String userId);
+    Long countUnreadMessages(@Param("userId") UUID userId);
 
     // Find messages with files
     List<PrivateChatMessage> findByTypeOrderByCreatedAtDesc(String type);

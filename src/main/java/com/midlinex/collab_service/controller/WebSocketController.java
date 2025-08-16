@@ -2,6 +2,7 @@ package com.midlinex.collab_service.controller;
 
 import java.security.Principal;
 import java.time.Instant;
+import java.util.UUID;
 
 import org.springframework.messaging.handler.annotation.MessageMapping;
 import org.springframework.messaging.handler.annotation.Payload;
@@ -35,12 +36,8 @@ public class WebSocketController {
     @MessageMapping("/chat.sendMessage")
     public void sendMessage(@Payload ChatMessageDTO chatMessage, SimpMessageHeaderAccessor headerAccessor) {
         try {
-            // Get user from session or principal
-            String userId = getUserIdFromSession(headerAccessor);
-            if (userId == null) {
-                log.error("User not authenticated");
-                return;
-            }
+           
+            UUID userId = extractUserId(headerAccessor);
 
             // Set sender information
             chatMessage.setSenderId(userId);
@@ -53,7 +50,13 @@ public class WebSocketController {
                 String chatId = generatePrivateChatId(chatMessage.getSenderId(), chatMessage.getRecipientId());
                 chatMessage.setChatId(chatId);
                 
-                savedMessage = privateMessageService.savePrivateMessage(chatMessage);
+                try {
+                    savedMessage = privateMessageService.savePrivateMessage(chatMessage);
+                } catch (Exception e) {
+                    log.error("Error saving private message", e);
+                    throw new RuntimeException("Failed to save private message", e);
+                }
+
                 log.info("Private message saved: {}", savedMessage.getId());
             } else {
                 savedMessage = groupMessageService.saveGroupMessage(chatMessage);
@@ -75,10 +78,7 @@ public class WebSocketController {
     @MessageMapping("/chat.typing")
     public void handleTyping(@Payload TypingMessage typingMessage, SimpMessageHeaderAccessor headerAccessor) {
         try {
-            String userId = getUserIdFromSession(headerAccessor);
-            if (userId == null) {
-                return;
-            }
+            UUID userId = extractUserId(headerAccessor);
 
             // Send typing indicator to Kafka for broadcasting
             kafkaProducerService.sendTypingIndicator(
@@ -100,10 +100,7 @@ public class WebSocketController {
     @MessageMapping("/chat.markAsRead")
     public void markAsRead(@Payload ReadReceiptMessage readReceipt, SimpMessageHeaderAccessor headerAccessor) {
         try {
-            String userId = getUserIdFromSession(headerAccessor);
-            if (userId == null) {
-                return;
-            }
+            UUID userId = extractUserId(headerAccessor);
 
             // Update message status in database
             if ("PRIVATE".equals(readReceipt.chatType())) {
@@ -155,7 +152,7 @@ public class WebSocketController {
      * Handle subscription to private chat messages
      * Note: Clients will subscribe to /user/queue/messages directly
      */
-    public void logPrivateMessageSubscription(String userId) {
+    public void logPrivateMessageSubscription(UUID userId) {
         log.info("User {} subscribed to private messages", userId);
     }
 
@@ -163,7 +160,7 @@ public class WebSocketController {
      * Handle subscription to group chat
      * Note: Clients will subscribe to /topic/group/{groupId} directly
      */
-    public void logGroupMessageSubscription(String userId, String groupId) {
+    public void logGroupMessageSubscription(UUID userId, String groupId) {
         log.info("User {} subscribed to group {}", userId, groupId);
     }
 
@@ -174,15 +171,11 @@ public class WebSocketController {
     @MessageMapping("/chat.joinGroup")
     public void joinGroup(@Payload JoinGroupMessage joinGroup, SimpMessageHeaderAccessor headerAccessor) {
         try {
-            String userId = getUserIdFromSession(headerAccessor);
-            if (userId == null) {
-                return;
-            }
+            
 
             // Create system message for user joining
             ChatMessageDTO systemMessage = ChatMessageDTO.builder()
-                    .senderId("SYSTEM")
-                    .senderName("System")
+                    .senderId(UUID.fromString("SYSTEM"))
                     .content(joinGroup.username() + " joined the group")
                     .type(ChatMessageDTO.MessageType.SYSTEM)
                     .chatType(ChatMessageDTO.ChatType.GROUP)
@@ -205,15 +198,10 @@ public class WebSocketController {
     @MessageMapping("/chat.leaveGroup")
     public void leaveGroup(@Payload LeaveGroupMessage leaveGroup, SimpMessageHeaderAccessor headerAccessor) {
         try {
-            String userId = getUserIdFromSession(headerAccessor);
-            if (userId == null) {
-                return;
-            }
 
             // Create system message for user leaving
             ChatMessageDTO systemMessage = ChatMessageDTO.builder()
-                    .senderId("SYSTEM")
-                    .senderName("System")
+                    .senderId(UUID.fromString("SYSTEM"))
                     .content(leaveGroup.username() + " left the group")
                     .type(ChatMessageDTO.MessageType.SYSTEM)
                     .chatType(ChatMessageDTO.ChatType.GROUP)
@@ -244,43 +232,48 @@ public class WebSocketController {
     /**
      * Get user ID from session or Principal
      */
-    private String getUserIdFromSession(SimpMessageHeaderAccessor headerAccessor) {
-        // Try to get from session attributes first
-        if (headerAccessor.getSessionAttributes() != null) {
-            Object userId = headerAccessor.getSessionAttributes().get("userId");
-            if (userId != null) {
-                return userId.toString();
-            }
+private UUID extractUserId(SimpMessageHeaderAccessor headerAccessor) {
+    String userIdStr = null;
+    if (headerAccessor.getSessionAttributes() != null) {
+        Object userId = headerAccessor.getSessionAttributes().get("userId");
+        if (userId != null) {
+            userIdStr = userId.toString();
         }
-
-        // Try to get from Principal
+    }
+    if (userIdStr == null) {
         Principal user = headerAccessor.getUser();
         if (user != null) {
-            return user.getName();
+            userIdStr = user.getName();
         }
-
-        // For development/testing, try to get from headers
-        if (headerAccessor.getSessionAttributes() != null) {
-            Object userHeader = headerAccessor.getSessionAttributes().get("user");
-            if (userHeader != null) {
-                return userHeader.toString();
-            }
+    }
+    if (userIdStr == null && headerAccessor.getSessionAttributes() != null) {
+        Object userHeader = headerAccessor.getSessionAttributes().get("user");
+        if (userHeader != null) {
+            userIdStr = userHeader.toString();
         }
-
+    }
+    if (userIdStr == null) {
         return null;
     }
+    try {
+        return UUID.fromString(userIdStr);
+    } catch (Exception e) {
+        log.error("Invalid userId format: {}", userIdStr);
+        return null;
+    }
+}
 
     /**
      * Generate consistent chat ID for private conversations
      */
-    private String generatePrivateChatId(String userId1, String userId2) {
+    private String generatePrivateChatId(UUID userId1, UUID userId2) {
         return userId1.compareTo(userId2) < 0 ? userId1 + ":" + userId2 : userId2 + ":" + userId1;
     }
 
     // Message DTOs for WebSocket communication
     public record TypingMessage(String chatId, String chatType, boolean isTyping) {}
-    public record ReadReceiptMessage(String messageId, String chatId, String chatType) {}
-    public record ConnectMessage(String userId, String username) {}
-    public record JoinGroupMessage(String groupId, String username) {}
-    public record LeaveGroupMessage(String groupId, String username) {}
+    public record ReadReceiptMessage(UUID messageId, String chatId, String chatType) {}
+    public record ConnectMessage(UUID userId, String username) {}
+    public record JoinGroupMessage(UUID groupId, String username) {}
+    public record LeaveGroupMessage(UUID groupId, String username) {}
 }

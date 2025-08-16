@@ -1,6 +1,7 @@
 package com.midlinex.collab_service.dto;
 
 import java.time.Instant;
+import java.util.UUID;
 
 import lombok.Builder;
 import lombok.Data;
@@ -8,7 +9,7 @@ import lombok.Data;
 @Data
 @Builder
 public class UserDTO {
-    private String id;
+    private UUID id;
     private String username;
     private String email;
     private String displayName;

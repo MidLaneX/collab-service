@@ -24,10 +24,10 @@ public interface EncryptionKeyRepository extends JpaRepository<EncryptionKey, UU
 
     // Find active keys for a participant (by checking if user is the creator or involved in the chat)
     @Query("SELECT DISTINCT e FROM EncryptionKey e WHERE e.createdBy.id = :userId AND e.isActive = true")
-    List<EncryptionKey> findActiveKeysByParticipant(@Param("userId") String userId);
+    List<EncryptionKey> findActiveKeysByParticipant(@Param("userId") UUID userId);
 
     // Find keys by created by user
-    List<EncryptionKey> findByCreatedByIdAndIsActiveTrue(String userId);
+    List<EncryptionKey> findByCreatedByIdAndIsActiveTrue(UUID userId);
 
     // Find expiring keys
     @Query("SELECT e FROM EncryptionKey e WHERE e.expiresAt <= CURRENT_TIMESTAMP AND e.isActive = true")

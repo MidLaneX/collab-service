@@ -18,7 +18,7 @@ import java.util.UUID;
 @Table(name = "file_metadata", schema = "public")
 public class FileMetadatum {
     @Id
-    @ColumnDefault("gen_random_uuid()")
+    @GeneratedValue(strategy = GenerationType.UUID)
     @Column(name = "id", nullable = false)
     private UUID id;
 

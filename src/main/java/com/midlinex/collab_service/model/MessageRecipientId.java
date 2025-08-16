@@ -3,7 +3,6 @@ package com.midlinex.collab_service.model;
 import jakarta.persistence.Column;
 import jakarta.persistence.Embeddable;
 import jakarta.validation.constraints.NotNull;
-import jakarta.validation.constraints.Size;
 import lombok.Getter;
 import lombok.Setter;
 import org.hibernate.Hibernate;
@@ -16,15 +15,14 @@ import java.util.UUID;
 @Setter
 @Embeddable
 public class MessageRecipientId implements Serializable {
-    private static final long serialVersionUID = 5011733220097567316L;
+    private static final long serialVersionUID = 6268588759169820447L;
     @NotNull
     @Column(name = "message_id", nullable = false)
     private UUID messageId;
 
-    @Size(max = 255)
     @NotNull
     @Column(name = "recipient_id", nullable = false)
-    private String recipientId;
+    private UUID recipientId;
 
     @Override
     public boolean equals(Object o) {

@@ -1,5 +1,5 @@
 package com.midlinex.collab_service.config;
-
+import java.util.UUID;
 import org.springframework.context.event.EventListener;
 import org.springframework.messaging.simp.stomp.StompHeaderAccessor;
 import org.springframework.stereotype.Component;
@@ -27,7 +27,7 @@ public class WebSocketEventListener {
         
         // You can add authentication logic here
         // For now, we'll use session ID as user identifier
-        String userId = "user_" + (sessionId != null ? sessionId.substring(0, 8) : "unknown");
+        UUID userId = sessionId != null ? UUID.nameUUIDFromBytes(sessionId.getBytes()) : UUID.randomUUID();
         
         // Store user info in session attributes
         if (headerAccessor.getSessionAttributes() != null) {
@@ -40,11 +40,11 @@ public class WebSocketEventListener {
         StompHeaderAccessor headerAccessor = StompHeaderAccessor.wrap(event.getMessage());
         
         String username = null;
-        String userId = null;
+        UUID userId = null;
         
         if (headerAccessor.getSessionAttributes() != null) {
             username = (String) headerAccessor.getSessionAttributes().get("username");
-            userId = (String) headerAccessor.getSessionAttributes().get("userId");
+            userId = (UUID) headerAccessor.getSessionAttributes().get("userId");
         }
         
         if (username != null) {

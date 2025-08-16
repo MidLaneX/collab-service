@@ -21,11 +21,11 @@ public interface GroupChatMessageRepository extends JpaRepository<GroupChatMessa
            "m.group.id = :groupId " +
            "ORDER BY m.createdAt DESC")
     Page<GroupChatMessage> findGroupMessages(
-            @Param("groupId") String groupId, 
+            @Param("groupId") UUID groupId, 
             Pageable pageable);
 
     // Find messages by sender
-    List<GroupChatMessage> findBySenderIdOrderByCreatedAtDesc(String senderId);
+    List<GroupChatMessage> findBySenderIdOrderByCreatedAtDesc(UUID senderId);
 
     // Find messages after a certain timestamp
     @Query("SELECT m FROM GroupChatMessage m WHERE " +
@@ -33,7 +33,7 @@ public interface GroupChatMessageRepository extends JpaRepository<GroupChatMessa
            "m.group.id = :groupId " +
            "ORDER BY m.createdAt ASC")
     List<GroupChatMessage> findNewMessages(
-            @Param("groupId") String groupId,
+            @Param("groupId") UUID groupId,
             @Param("timestamp") Instant timestamp);
 
     // Find messages with files

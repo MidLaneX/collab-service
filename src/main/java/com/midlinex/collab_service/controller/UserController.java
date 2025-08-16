@@ -1,6 +1,7 @@
 package com.midlinex.collab_service.controller;
 
 import java.util.List;
+import java.util.UUID;
 
 import org.springframework.data.domain.Page;
 import org.springframework.http.HttpStatus;
@@ -56,8 +57,8 @@ public class UserController {
      */
     @GetMapping("/{user1Id}/chats/{user2Id}")
     public ResponseEntity<Page<ChatMessageDTO>> getChatBetweenUsers(
-            @PathVariable String user1Id,
-            @PathVariable String user2Id,
+            @PathVariable UUID user1Id,
+            @PathVariable UUID user2Id,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "50") int size) {
         try {
@@ -73,7 +74,7 @@ public class UserController {
      * Get user by ID
      */
     @GetMapping("/{userId}")
-    public ResponseEntity<UserDTO> getUser(@PathVariable String userId) {
+    public ResponseEntity<UserDTO> getUser(@PathVariable UUID userId) {
         try {
             UserDTO user = userService.getUserById(userId);
             if (user != null) {
@@ -109,7 +110,7 @@ public class UserController {
      * Update user profile
      */
     @PutMapping("/{userId}")
-    public ResponseEntity<UserDTO> updateUser(@PathVariable String userId, @RequestBody UpdateUserRequest request) {
+    public ResponseEntity<UserDTO> updateUser(@PathVariable UUID userId, @RequestBody UpdateUserRequest request) {
         try {
             UserDTO updatedUser = userService.updateUser(userId, request.displayName(), request.email());
             return ResponseEntity.ok(updatedUser);
@@ -123,7 +124,7 @@ public class UserController {
      * Set user online status
      */
     @PostMapping("/{userId}/status")
-    public ResponseEntity<Void> updateUserStatus(@PathVariable String userId, @RequestBody UserStatusRequest request) {
+    public ResponseEntity<Void> updateUserStatus(@PathVariable UUID userId, @RequestBody UserStatusRequest request) {
         try {
             // Update status in database
             userService.updateUserStatus(userId, request.status());
@@ -171,7 +172,7 @@ public class UserController {
      * Add user to group
      */
     @PostMapping("/{userId}/groups/{groupId}")
-    public ResponseEntity<Void> addUserToGroup(@PathVariable String userId, @PathVariable String groupId) {
+    public ResponseEntity<Void> addUserToGroup(@PathVariable UUID userId, @PathVariable UUID groupId) {
         try {
             userService.addUserToGroup(userId, groupId);
             
@@ -190,7 +191,7 @@ public class UserController {
      * Remove user from group
      */
     @DeleteMapping("/{userId}/groups/{groupId}")
-    public ResponseEntity<Void> removeUserFromGroup(@PathVariable String userId, @PathVariable String groupId) {
+    public ResponseEntity<Void> removeUserFromGroup(@PathVariable UUID userId, @PathVariable UUID groupId) {
         try {
             userService.removeUserFromGroup(userId, groupId);
             
@@ -209,9 +210,9 @@ public class UserController {
      * Get user's groups
      */
     @GetMapping("/{userId}/groups")
-    public ResponseEntity<List<String>> getUserGroups(@PathVariable String userId) {
+    public ResponseEntity<List<UUID>> getUserGroups(@PathVariable UUID userId) {
         try {
-            List<String> groups = userService.getUserGroups(userId);
+            List<UUID> groups = userService.getUserGroups(userId);
             return ResponseEntity.ok(groups);
         } catch (Exception e) {
             log.error("Error getting user groups", e);
@@ -225,7 +226,7 @@ public class UserController {
      */
     @GetMapping("/{userId}/recent-users")
     public ResponseEntity<Page<UserDTO>> getRecentMessagedUsers(
-            @PathVariable String userId,
+            @PathVariable UUID userId,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "50") int size) {
         try {
@@ -243,7 +244,7 @@ public class UserController {
      */
     @GetMapping("/{userId}/recent-groups")
     public ResponseEntity<Page<GroupDTO>> getRecentMessagedGroups(
-            @PathVariable String userId,
+            @PathVariable UUID userId,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "50") int size) {
         try {
@@ -260,7 +261,7 @@ public class UserController {
      * Returns first 50 users for faster initial loading
      */
     @GetMapping("/{userId}/recent-users/initial")
-    public ResponseEntity<Page<UserDTO>> getInitialRecentUsers(@PathVariable String userId) {
+    public ResponseEntity<Page<UserDTO>> getInitialRecentUsers(@PathVariable UUID userId) {
         try {
             Page<UserDTO> users = userService.getRecentMessagedUsers(userId, 0, 50);
             return ResponseEntity.ok(users);
@@ -275,7 +276,7 @@ public class UserController {
      * Returns first 50 groups for faster initial loading
      */
     @GetMapping("/{userId}/recent-groups/initial")
-    public ResponseEntity<Page<GroupDTO>> getInitialRecentGroups(@PathVariable String userId) {
+    public ResponseEntity<Page<GroupDTO>> getInitialRecentGroups(@PathVariable UUID userId) {
         try {
             Page<GroupDTO> groups = userService.getRecentMessagedGroups(userId, 0, 50);
             return ResponseEntity.ok(groups);
@@ -291,7 +292,7 @@ public class UserController {
      */
     @GetMapping("/{userId}/recent-users/load-more")
     public ResponseEntity<Page<UserDTO>> loadMoreRecentUsers(
-            @PathVariable String userId,
+            @PathVariable UUID userId,
             @RequestParam int page,
             @RequestParam(defaultValue = "20") int size) {
         try {
@@ -309,7 +310,7 @@ public class UserController {
      */
     @GetMapping("/{userId}/recent-groups/load-more")
     public ResponseEntity<Page<GroupDTO>> loadMoreRecentGroups(
-            @PathVariable String userId,
+            @PathVariable UUID userId,
             @RequestParam int page,
             @RequestParam(defaultValue = "20") int size) {
         try {
@@ -325,7 +326,7 @@ public class UserController {
      * Delete user account
      */
     @DeleteMapping("/{userId}")
-    public ResponseEntity<Void> deleteUser(@PathVariable String userId) {
+    public ResponseEntity<Void> deleteUser(@PathVariable UUID userId) {
         try {
             userService.deleteUser(userId);
             

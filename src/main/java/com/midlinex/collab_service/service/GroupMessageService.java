@@ -34,6 +34,7 @@ public class GroupMessageService {
     private final KeyManagementService keyManagementService;
     private final EncryptionService encryptionService;
 
+
     /**
      * Save a group message with encryption
      */
@@ -66,7 +67,6 @@ public class GroupMessageService {
             // Create and save the message entity
             GroupChatMessage message = new GroupChatMessage();
             message.setSender(sender);
-            message.setSenderName(messageDto.getSenderName());
             message.setGroup(group);
             message.setEncryptedContent(encryptedContent);
             message.setType(messageDto.getType().name());
@@ -88,7 +88,7 @@ public class GroupMessageService {
     /**
      * Get group messages with decryption
      */
-    public Page<ChatMessageDTO> getGroupMessages(String groupId, Pageable pageable) {
+    public Page<ChatMessageDTO> getGroupMessages(UUID groupId, Pageable pageable) {
         Page<GroupChatMessage> messages = groupMessageRepository.findGroupMessages(groupId, pageable);
         
         return messages.map(this::convertToDTOWithDecryption);
@@ -98,8 +98,8 @@ public class GroupMessageService {
      * Edit a message
      */
     @Transactional
-    public ChatMessageDTO editMessage(String messageId, String newContent, String userId) {
-        Optional<GroupChatMessage> messageOpt = groupMessageRepository.findById(UUID.fromString(messageId));
+    public ChatMessageDTO editMessage(UUID messageId, String newContent, UUID userId) {
+        Optional<GroupChatMessage> messageOpt = groupMessageRepository.findById(messageId);
         if (messageOpt.isEmpty()) {
             throw new RuntimeException("Message not found: " + messageId);
         }
@@ -141,8 +141,8 @@ public class GroupMessageService {
      * Delete a message
      */
     @Transactional
-    public void deleteMessage(String messageId, String userId) {
-        Optional<GroupChatMessage> messageOpt = groupMessageRepository.findById(UUID.fromString(messageId));
+    public void deleteMessage(UUID messageId, UUID userId) {
+        Optional<GroupChatMessage> messageOpt = groupMessageRepository.findById(messageId);
         if (messageOpt.isEmpty()) {
             throw new RuntimeException("Message not found: " + messageId);
         }
@@ -183,7 +183,6 @@ public class GroupMessageService {
         return ChatMessageDTO.builder()
                 .id(message.getId())
                 .senderId(message.getSender().getId())
-                .senderName(message.getSenderName())
                 .groupId(message.getGroup().getId())
                 .content(content)
                 .encryptedContent(message.getEncryptedContent())
@@ -193,7 +192,7 @@ public class GroupMessageService {
                 .createdAt(message.getCreatedAt())
                 .isEdited(message.getIsEdited())
                 .editedAt(message.getEditedAt())
-                .chatId(message.getGroup().getId())
+                .chatId(message.getGroup().getId().toString())
                 .build();
     }
 }

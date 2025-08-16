@@ -2,6 +2,7 @@ package com.midlinex.collab_service.dto;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.UUID;
 
 import lombok.Builder;
 import lombok.Data;
@@ -9,12 +10,12 @@ import lombok.Data;
 @Data
 @Builder
 public class GroupDTO {
-    private String id;
+    private UUID id;
     private String name;
     private String description;
-    private String createdBy;
+    private UUID createdBy;
     private Instant createdAt;
     private Instant updatedAt;
-    private List<String> memberIds;
+    private List<UUID> memberIds;
     private int memberCount;
 }

@@ -18,19 +18,18 @@ import lombok.NoArgsConstructor;
 public class ChatMessageDTO {
 
     private UUID id;
-    private String senderId;
-    private String senderName;
+    private UUID senderId;
     private String content;
     private String encryptedContent;
     private MessageType type;
     private ChatType chatType;
     
     // For private messages
-    private String recipientId;
+    private UUID recipientId;
     
     // For group messages
-    private String groupId;
-    private List<String> recipientIds;
+    private UUID groupId;
+    private List<UUID> recipientIds;
     
     // File related fields
     private String fileUrl;
@@ -59,6 +58,7 @@ public class ChatMessageDTO {
     
     // For WebSocket communication
     private String chatId; // Generated chat ID for private chats
+
 
     public enum MessageType {
         TEXT,

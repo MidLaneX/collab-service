@@ -2,6 +2,7 @@ package com.midlinex.collab_service.repository;
 
 import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -12,11 +13,11 @@ import org.springframework.stereotype.Repository;
 import com.midlinex.collab_service.model.Group;
 
 @Repository
-public interface GroupRepository extends JpaRepository<Group, String> {
+public interface GroupRepository extends JpaRepository<Group, UUID> {
     
     Optional<Group> findByName(String name);
     
-    List<Group> findByCreatedById(String createdById);
+    List<Group> findByCreatedById(UUID createdById);
     
     boolean existsByName(String name);
     
@@ -30,7 +31,7 @@ public interface GroupRepository extends JpaRepository<Group, String> {
            "JOIN GroupChatMessage gcm ON gcm.group.id = g.id " +
            "WHERE gcm.sender.id = :userId " +
            "ORDER BY g.id")
-    List<Group> findGroupsWithRecentMessages(@Param("userId") String userId, Pageable pageable);
+    List<Group> findGroupsWithRecentMessages(@Param("userId") UUID userId, Pageable pageable);
     
     /**
      * Count groups where the user has participated in conversations
@@ -38,5 +39,5 @@ public interface GroupRepository extends JpaRepository<Group, String> {
     @Query("SELECT COUNT(DISTINCT g) FROM Group g " +
            "JOIN GroupChatMessage gcm ON gcm.group.id = g.id " +
            "WHERE gcm.sender.id = :userId")
-    Long countGroupsWithMessages(@Param("userId") String userId);
+    Long countGroupsWithMessages(@Param("userId") UUID userId);
 }

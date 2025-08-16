@@ -1,6 +1,7 @@
 package com.midlinex.collab_service.controller;
 
 import java.util.List;
+import java.util.UUID;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -49,7 +50,7 @@ public class GroupController {
      * Get group by ID
      */
     @GetMapping("/{groupId}")
-    public ResponseEntity<GroupDTO> getGroup(@PathVariable String groupId) {
+    public ResponseEntity<GroupDTO> getGroup(@PathVariable UUID groupId) {
         try {
             GroupDTO group = groupService.getGroupById(groupId);
             if (group != null) {
@@ -67,7 +68,7 @@ public class GroupController {
      * Update group information
      */
     @PutMapping("/{groupId}")
-    public ResponseEntity<GroupDTO> updateGroup(@PathVariable String groupId, @RequestBody UpdateGroupRequest request) {
+    public ResponseEntity<GroupDTO> updateGroup(@PathVariable UUID groupId, @RequestBody UpdateGroupRequest request) {
         try {
             GroupDTO updatedGroup = groupService.updateGroup(groupId, request.name(), request.description());
             return ResponseEntity.ok(updatedGroup);
@@ -81,7 +82,7 @@ public class GroupController {
      * Delete group
      */
     @DeleteMapping("/{groupId}")
-    public ResponseEntity<Void> deleteGroup(@PathVariable String groupId) {
+    public ResponseEntity<Void> deleteGroup(@PathVariable UUID groupId) {
         try {
             groupService.deleteGroup(groupId);
             log.info("Group {} deleted", groupId);
@@ -96,7 +97,7 @@ public class GroupController {
      * Add user to group
      */
     @PostMapping("/{groupId}/members/{userId}")
-    public ResponseEntity<Void> addMember(@PathVariable String groupId, @PathVariable String userId) {
+    public ResponseEntity<Void> addMember(@PathVariable UUID groupId, @PathVariable UUID userId) {
         try {
             groupService.addMember(groupId, userId);
             log.info("User {} added to group {}", userId, groupId);
@@ -111,7 +112,7 @@ public class GroupController {
      * Remove user from group
      */
     @DeleteMapping("/{groupId}/members/{userId}")
-    public ResponseEntity<Void> removeMember(@PathVariable String groupId, @PathVariable String userId) {
+    public ResponseEntity<Void> removeMember(@PathVariable UUID groupId, @PathVariable UUID userId) {
         try {
             groupService.removeMember(groupId, userId);
             log.info("User {} removed from group {}", userId, groupId);
@@ -126,7 +127,7 @@ public class GroupController {
      * Get group members
      */
     @GetMapping("/{groupId}/members")
-    public ResponseEntity<List<String>> getGroupMembers(@PathVariable String groupId) {
+    public ResponseEntity<List<String>> getGroupMembers(@PathVariable UUID groupId) {
         try {
             List<String> members = groupService.getGroupMembers(groupId);
             return ResponseEntity.ok(members);
@@ -140,7 +141,7 @@ public class GroupController {
      * Get user's groups
      */
     @GetMapping("/user/{userId}")
-    public ResponseEntity<List<GroupDTO>> getUserGroups(@PathVariable String userId) {
+    public ResponseEntity<List<GroupDTO>> getUserGroups(@PathVariable UUID userId) {
         try {
             List<GroupDTO> groups = groupService.getUserGroups(userId);
             return ResponseEntity.ok(groups);
@@ -165,6 +166,6 @@ public class GroupController {
     }
 
     // Request DTOs
-    public record CreateGroupRequest(String name, String description, String createdBy) {}
+    public record CreateGroupRequest(String name, String description, UUID createdBy) {}
     public record UpdateGroupRequest(String name, String description) {}
 }

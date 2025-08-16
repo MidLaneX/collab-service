@@ -59,7 +59,6 @@ public class PrivateMessageService {
             // Create and save the message entity
             PrivateChatMessage message = new PrivateChatMessage();
             message.setSender(sender);
-            message.setSenderName(messageDto.getSenderName());
             message.setRecipient(recipient);
             message.setEncryptedContent(encryptedContent);
             message.setType(messageDto.getType().name());
@@ -81,7 +80,7 @@ public class PrivateMessageService {
     /**
      * Get private messages between two users with decryption
      */
-    public Page<ChatMessageDTO> getPrivateMessages(String userId1, String userId2, Pageable pageable) {
+    public Page<ChatMessageDTO> getPrivateMessages(UUID userId1, UUID userId2, Pageable pageable) {
         Page<PrivateChatMessage> messages = privateMessageRepository.findPrivateMessagesBetweenUsers(userId1, userId2, pageable);
         
         return messages.map(this::convertToDTOWithDecryption);
@@ -105,8 +104,8 @@ public class PrivateMessageService {
      * Mark message as read
      */
     @Transactional
-    public void markAsRead(String messageId) {
-        Optional<PrivateChatMessage> messageOpt = privateMessageRepository.findById(UUID.fromString(messageId));
+    public void markAsRead(UUID messageId) {
+        Optional<PrivateChatMessage> messageOpt = privateMessageRepository.findById(messageId);
         messageOpt.ifPresent(message -> {
             if (message.getReadAt() == null) {
                 message.setReadAt(Instant.now());
@@ -122,8 +121,8 @@ public class PrivateMessageService {
      * Edit a message
      */
     @Transactional
-    public ChatMessageDTO editMessage(String messageId, String newContent, String userId) {
-        Optional<PrivateChatMessage> messageOpt = privateMessageRepository.findById(UUID.fromString(messageId));
+    public ChatMessageDTO editMessage(UUID messageId, String newContent, UUID userId) {
+        Optional<PrivateChatMessage> messageOpt = privateMessageRepository.findById(messageId);
         if (messageOpt.isEmpty()) {
             throw new RuntimeException("Message not found: " + messageId);
         }
@@ -166,8 +165,8 @@ public class PrivateMessageService {
      * Delete a message
      */
     @Transactional
-    public void deleteMessage(String messageId, String userId) {
-        Optional<PrivateChatMessage> messageOpt = privateMessageRepository.findById(UUID.fromString(messageId));
+    public void deleteMessage(UUID messageId, UUID userId) {
+        Optional<PrivateChatMessage> messageOpt = privateMessageRepository.findById(messageId);
         if (messageOpt.isEmpty()) {
             throw new RuntimeException("Message not found: " + messageId);
         }
@@ -208,7 +207,6 @@ public class PrivateMessageService {
         return ChatMessageDTO.builder()
                 .id(message.getId())
                 .senderId(message.getSender().getId())
-                .senderName(message.getSenderName())
                 .recipientId(message.getRecipient().getId())
                 .content(content)
                 .encryptedContent(message.getEncryptedContent())
@@ -227,7 +225,7 @@ public class PrivateMessageService {
     /**
      * Generate consistent chat ID for private conversations
      */
-    private String generateChatId(String userId1, String userId2) {
+    private String generateChatId(UUID userId1, UUID userId2) {
         return userId1.compareTo(userId2) < 0 ? userId1 + ":" + userId2 : userId2 + ":" + userId1;
     }
 }

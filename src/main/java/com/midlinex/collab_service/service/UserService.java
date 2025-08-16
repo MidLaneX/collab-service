@@ -17,8 +17,8 @@ import com.midlinex.collab_service.dto.GroupDTO;
 import com.midlinex.collab_service.dto.UserDTO;
 import com.midlinex.collab_service.dto.UserStatusDTO;
 import com.midlinex.collab_service.model.Group;
+import com.midlinex.collab_service.model.PrivateChatMessage;
 import com.midlinex.collab_service.model.User;
-import com.midlinex.collab_service.repository.GroupChatMessageRepository;
 import com.midlinex.collab_service.repository.GroupRepository;
 import com.midlinex.collab_service.repository.PrivateChatMessageRepository;
 import com.midlinex.collab_service.repository.UserRepository;
@@ -35,7 +35,6 @@ public class UserService {
     private final UserRepository userRepository;
     private final GroupRepository groupRepository;
     private final PrivateChatMessageRepository privateChatMessageRepository;
-    private final GroupChatMessageRepository groupChatMessageRepository;
 
     /**
      * Create a new user
@@ -52,7 +51,7 @@ public class UserService {
         }
 
         User user = new User();
-        user.setId(UUID.randomUUID().toString());
+        user.setId(UUID.randomUUID());
         user.setUsername(username);
         user.setEmail(email);
         user.setStatus("offline");  // Use lowercase to match database constraint
@@ -71,7 +70,7 @@ public class UserService {
      * Get user by ID
      */
     @Transactional(readOnly = true)
-    public UserDTO getUserById(String userId) {
+    public UserDTO getUserById(UUID userId) {
         return userRepository.findById(userId)
                 .map(this::convertToDTO)
                 .orElse(null);
@@ -90,7 +89,7 @@ public class UserService {
     /**
      * Update user profile
      */
-    public UserDTO updateUser(String userId, String displayName, String email) {
+    public UserDTO updateUser(UUID userId, String displayName, String email) {
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new RuntimeException("User not found"));
 
@@ -110,7 +109,7 @@ public class UserService {
     /**
      * Update user status (online/offline)
      */
-    public void updateUserStatus(String userId, String status) {
+    public void updateUserStatus(UUID userId, String status) {
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new RuntimeException("User not found"));
 
@@ -149,7 +148,7 @@ public class UserService {
     /**
      * Add user to group
      */
-    public void addUserToGroup(String userId, String groupId) {
+    public void addUserToGroup(UUID userId, UUID groupId) {
         userRepository.findById(userId)
                 .orElseThrow(() -> new RuntimeException("User not found"));
 
@@ -162,7 +161,7 @@ public class UserService {
     /**
      * Remove user from group
      */
-    public void removeUserFromGroup(String userId, String groupId) {
+    public void removeUserFromGroup(UUID userId, UUID groupId) {
         log.info("Removing user {} from group {}", userId, groupId);
         // Implementation depends on your group membership model
     }
@@ -171,7 +170,7 @@ public class UserService {
      * Get user's groups
      */
     @Transactional(readOnly = true)
-    public List<String> getUserGroups(String userId) {
+    public List<UUID> getUserGroups(UUID userId) {
         // This would require a UserGroup entity or group membership tracking
         // For now, return empty list
         log.info("Getting groups for user {}", userId);
@@ -181,7 +180,7 @@ public class UserService {
     /**
      * Delete user account
      */
-    public void deleteUser(String userId) {
+    public void deleteUser(UUID userId) {
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new RuntimeException("User not found"));
 
@@ -194,7 +193,7 @@ public class UserService {
      * Returns users who have messaged with the current user, ordered by last message time
      */
     @Transactional(readOnly = true)
-    public Page<UserDTO> getRecentMessagedUsers(String userId, int page, int size) {
+    public Page<UserDTO> getRecentMessagedUsers(UUID userId, int page, int size) {
         Pageable pageable = PageRequest.of(page, size);
         
         // Get distinct users who have had private conversations with this user
@@ -216,7 +215,7 @@ public class UserService {
      * Returns groups where the user has sent/received messages, ordered by last message time
      */
     @Transactional(readOnly = true)
-    public Page<GroupDTO> getRecentMessagedGroups(String userId, int page, int size) {
+    public Page<GroupDTO> getRecentMessagedGroups(UUID userId, int page, int size) {
         Pageable pageable = PageRequest.of(page, size);
         
         // Get distinct groups where this user has participated in conversations
@@ -236,7 +235,7 @@ public class UserService {
      * Get chat history between two users (paginated)
      */
     @Transactional(readOnly = true)
-    public Page<ChatMessageDTO> getChatBetweenUsers(String user1Id, String user2Id, int page, int size) {
+    public Page<ChatMessageDTO> getChatBetweenUsers(UUID user1Id, UUID user2Id, int page, int size) {
         Pageable pageable = PageRequest.of(page, size);
         Page<com.midlinex.collab_service.model.PrivateChatMessage> messagePage = privateChatMessageRepository.findPrivateMessagesBetweenUsers(user1Id, user2Id, pageable);
         List<ChatMessageDTO> dtos = messagePage.getContent().stream().map(this::convertToChatMessageDTO).toList();
@@ -292,11 +291,10 @@ public class UserService {
     /**
      * Convert PrivateChatMessage entity to ChatMessageDTO
      */
-    private ChatMessageDTO convertToChatMessageDTO(com.midlinex.collab_service.model.PrivateChatMessage msg) {
+    private ChatMessageDTO convertToChatMessageDTO(PrivateChatMessage msg) {
         return ChatMessageDTO.builder()
                 .id(msg.getId())
                 .senderId(msg.getSender().getId())
-                .senderName(msg.getSenderName())
                 .recipientId(msg.getRecipient().getId())
                 .content(msg.getEncryptedContent())
                 .type(ChatMessageDTO.MessageType.valueOf(msg.getType()))
