@@ -47,7 +47,7 @@ spring:
       value-deserializer: org.springframework.kafka.support.serializer.JsonDeserializer
       properties:
         spring.json.trusted.packages: "com.midlinex.collab_service.dto"
-        spring.json.use.type.headers: true
+        spring.json.use.type.headers: false
         spring.json.value.default.type: com.midlinex.collab_service.dto.ChatMessageDTO
         # Enhanced consumer reliability settings
         enable.auto.commit: false
