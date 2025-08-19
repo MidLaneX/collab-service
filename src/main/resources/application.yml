@@ -20,45 +20,6 @@ spring:
   flyway:
     locations: classpath:db/migration
     baseline-on-migrate: true
-  
-  kafka:
-    bootstrap-servers: ${KAFKA_SERVERS:localhost:9092}
-    producer:
-      key-serializer: org.apache.kafka.common.serialization.StringSerializer
-      value-serializer: org.springframework.kafka.support.serializer.JsonSerializer
-      properties:
-        spring.json.add.type.headers: false
-        # Enhanced producer reliability settings
-        acks: all
-        retries: 2147483647
-        max.in.flight.requests.per.connection: 1
-        enable.idempotence: true
-        delivery.timeout.ms: 300000
-        request.timeout.ms: 30000
-        retry.backoff.ms: 1000
-        # Performance optimizations
-        batch.size: 16384
-        linger.ms: 10
-        compression.type: snappy
-        buffer.memory: 33554432
-    consumer:
-      group-id: collab-service-group
-      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
-      value-deserializer: org.springframework.kafka.support.serializer.JsonDeserializer
-      properties:
-        spring.json.trusted.packages: "com.midlinex.collab_service.dto"
-        spring.json.use.type.headers: false
-        spring.json.value.default.type: com.midlinex.collab_service.dto.ChatMessageDTO
-        # Enhanced consumer reliability settings
-        enable.auto.commit: false
-        auto.offset.reset: earliest
-        session.timeout.ms: 30000
-        heartbeat.interval.ms: 10000
-        max.poll.records: 500
-        max.poll.interval.ms: 300000
-        fetch.min.bytes: 1024
-        fetch.max.wait.ms: 500
-        connections.max.idle.ms: 540000
 
 # Cloudflare R2 Configuration
 cloudflare:
@@ -68,42 +29,6 @@ cloudflare:
     secret-key: ${R2_SECRET_KEY}
     bucket-name: ${R2_BUCKET_NAME:collab-files}
     region: ${R2_REGION:auto}
-
-# Enhanced Kafka Topics Configuration
-kafka:
-  topics:
-    chat-messages: chat-messages
-    file-uploads: file-uploads  
-    typing-indicators: typing-indicators
-    read-receipts: read-receipts
-    user-status: user-status
-  # Topic-specific configurations
-  topic-configs:
-    chat-messages:
-      partitions: 6
-      replication-factor: 1
-      retention-days: 7
-      cleanup-policy: "compact,delete"
-    file-uploads:
-      partitions: 3
-      replication-factor: 1
-      retention-days: 30
-      cleanup-policy: "delete"
-    typing-indicators:
-      partitions: 3
-      replication-factor: 1
-      retention-hours: 1
-      cleanup-policy: "delete"
-    read-receipts:
-      partitions: 3
-      replication-factor: 1
-      retention-days: 7
-      cleanup-policy: "compact,delete"
-    user-status:
-      partitions: 3
-      replication-factor: 1
-      retention-hours: 24
-      cleanup-policy: "delete"
 
 # File Upload Configuration
 file:
@@ -119,35 +44,26 @@ security:
 server:
   port: 8090
 
-# Enhanced Actuator Configuration with Kafka Monitoring
+# Enhanced Actuator Configuration
 management:
   endpoints:
     web:
       exposure:
-        include: health,info,metrics,kafka,loggers,env
+        include: health,info,metrics,loggers,env
   endpoint:
     health:
       show-details: when-authorized
       probes:
         enabled: true
-    kafka:
-      enabled: true
   metrics:
     export:
       simple:
         enabled: true
-    distribution:
-      percentiles:
-        kafka.consumer.fetch.latency.avg: 0.5,0.95,0.99
-        kafka.producer.record.send.rate: 0.5,0.95,0.99
   health:
-    kafka:
-      enabled: true
     defaults:
       enabled: true
 
 logging:
   level:
     com.midlinex.collab_service: DEBUG
-    org.springframework.kafka: INFO
     org.springframework.web.socket: DEBUG

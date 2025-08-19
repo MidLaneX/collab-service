@@ -21,7 +21,6 @@ import com.midlinex.collab_service.dto.ChatMessageDTO;
 import com.midlinex.collab_service.dto.GroupDTO;
 import com.midlinex.collab_service.dto.UserDTO;
 import com.midlinex.collab_service.dto.UserStatusDTO;
-import com.midlinex.collab_service.kafka.KafkaProducerService;
 import com.midlinex.collab_service.service.UserService;
 
 import lombok.RequiredArgsConstructor;
@@ -35,7 +34,6 @@ import lombok.extern.slf4j.Slf4j;
 public class UserController {
 
     private final UserService userService;
-    private final KafkaProducerService kafkaProducerService;
 
     /**
      * Create a new user
@@ -129,9 +127,6 @@ public class UserController {
             // Update status in database
             userService.updateUserStatus(userId, request.status());
             
-            // Broadcast status change via Kafka
-            kafkaProducerService.sendUserStatus(userId, request.status());
-            
             log.info("User {} status updated to {}", userId, request.status());
             return ResponseEntity.ok().build();
         } catch (Exception e) {
@@ -176,9 +171,6 @@ public class UserController {
         try {
             userService.addUserToGroup(userId, groupId);
             
-            // Broadcast group join event
-            kafkaProducerService.sendUserStatus(userId, "JOINED_GROUP:" + groupId);
-            
             log.info("User {} added to group {}", userId, groupId);
             return ResponseEntity.ok().build();
         } catch (Exception e) {
@@ -194,9 +186,6 @@ public class UserController {
     public ResponseEntity<Void> removeUserFromGroup(@PathVariable UUID userId, @PathVariable UUID groupId) {
         try {
             userService.removeUserFromGroup(userId, groupId);
-            
-            // Broadcast group leave event
-            kafkaProducerService.sendUserStatus(userId, "LEFT_GROUP:" + groupId);
             
             log.info("User {} removed from group {}", userId, groupId);
             return ResponseEntity.ok().build();
@@ -329,9 +318,6 @@ public class UserController {
     public ResponseEntity<Void> deleteUser(@PathVariable UUID userId) {
         try {
             userService.deleteUser(userId);
-            
-            // Broadcast user deletion
-            kafkaProducerService.sendUserStatus(userId, "DELETED");
             
             log.info("User {} deleted", userId);
             return ResponseEntity.ok().build();
