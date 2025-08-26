@@ -2,6 +2,7 @@ package com.midlinex.collab_service.service;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
@@ -10,7 +11,10 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.midlinex.collab_service.dto.GroupDTO;
 import com.midlinex.collab_service.model.Group;
+import com.midlinex.collab_service.model.GroupMember;
+import com.midlinex.collab_service.model.GroupMemberId;
 import com.midlinex.collab_service.model.User;
+import com.midlinex.collab_service.repository.GroupMemberRepository;
 import com.midlinex.collab_service.repository.GroupRepository;
 import com.midlinex.collab_service.repository.UserRepository;
 
@@ -25,6 +29,7 @@ public class GroupService {
 
     private final GroupRepository groupRepository;
     private final UserRepository userRepository;
+    private final GroupMemberRepository groupMemberRepository;
 
     /**
      * Create a new group
@@ -93,24 +98,52 @@ public class GroupService {
      * Add member to group
      */
     public void addMember(UUID groupId, UUID userId) {
-        groupRepository.findById(groupId)
+        // Verify group exists
+        Group group = groupRepository.findById(groupId)
                 .orElseThrow(() -> new RuntimeException("Group not found"));
-
-        // Note: This would require a UserGroup entity or group membership tracking
-        // For now, we'll just log the action
-        log.info("Adding user {} to group {}", userId, groupId);
-        // Implementation depends on your group membership model
+        
+        // Verify user exists
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new RuntimeException("User not found"));
+        
+        // Check if user is already a member
+        if (groupMemberRepository.existsByGroupIdAndUserId(groupId, userId)) {
+            throw new RuntimeException("User is already a member of this group");
+        }
+        
+        // Create group membership
+        GroupMember groupMember = new GroupMember();
+        GroupMemberId memberId = new GroupMemberId();
+        memberId.setGroupId(groupId);
+        memberId.setUserId(userId);
+        
+        groupMember.setId(memberId);
+        groupMember.setGroup(group);
+        groupMember.setUser(user);
+        groupMember.setJoinedAt(Instant.now());
+        groupMember.setRole("member"); // Default role
+        
+        groupMemberRepository.save(groupMember);
+        log.info("Added user {} to group {} as member", userId, groupId);
     }
 
     /**
      * Remove member from group
      */
     public void removeMember(UUID groupId, UUID userId) {
+        // Verify group exists
         groupRepository.findById(groupId)
                 .orElseThrow(() -> new RuntimeException("Group not found"));
-
-        log.info("Removing user {} from group {}", userId, groupId);
-        // Implementation depends on your group membership model
+        
+        // Find the membership
+        Optional<GroupMember> membershipOpt = groupMemberRepository.findByGroupIdAndUserId(groupId, userId);
+        if (membershipOpt.isEmpty()) {
+            throw new RuntimeException("User is not a member of this group");
+        }
+        
+        // Remove the membership
+        groupMemberRepository.delete(membershipOpt.get());
+        log.info("Removed user {} from group {}", userId, groupId);
     }
 
     /**
@@ -118,13 +151,20 @@ public class GroupService {
      */
     @Transactional(readOnly = true)
     public List<String> getGroupMembers(UUID groupId) {
+        // Verify group exists
         groupRepository.findById(groupId)
                 .orElseThrow(() -> new RuntimeException("Group not found"));
 
-        // This would require a UserGroup entity or group membership tracking
-        // For now, return empty list
-        log.info("Getting members for group {}", groupId);
-        return List.of();
+        // Get all members of the group
+        List<GroupMember> members = groupMemberRepository.findByGroupId(groupId);
+        
+        // Convert to list of usernames (you might want to return UserDTOs instead)
+        List<String> memberUsernames = members.stream()
+                .map(member -> member.getUser().getUsername())
+                .collect(Collectors.toList());
+                
+        log.info("Found {} members for group {}", memberUsernames.size(), groupId);
+        return memberUsernames;
     }
 
     /**
@@ -132,10 +172,22 @@ public class GroupService {
      */
     @Transactional(readOnly = true)
     public List<GroupDTO> getUserGroups(UUID userId) {
-        // This would require a UserGroup entity or group membership tracking
-        // For now, return empty list
         log.info("Getting groups for user {}", userId);
-        return List.of();
+        
+        // Verify user exists
+        userRepository.findById(userId)
+                .orElseThrow(() -> new RuntimeException("User not found: " + userId));
+        
+        // Get groups where the user is a member
+        List<Group> userGroups = groupRepository.findGroupsByUserId(userId);
+        
+        // Convert to DTOs
+        List<GroupDTO> groupDTOs = userGroups.stream()
+                .map(this::convertToDTO)
+                .collect(Collectors.toList());
+                
+        log.info("Found {} groups for user {}", groupDTOs.size(), userId);
+        return groupDTOs;
     }
 
     /**
@@ -153,6 +205,12 @@ public class GroupService {
      * Convert Group entity to GroupDTO
      */
     private GroupDTO convertToDTO(Group group) {
+        // Get actual member count and member IDs
+        List<GroupMember> members = groupMemberRepository.findByGroupId(group.getId());
+        List<UUID> memberIds = members.stream()
+                .map(member -> member.getUser().getId())
+                .collect(Collectors.toList());
+                
         return GroupDTO.builder()
                 .id(group.getId())
                 .name(group.getName())
@@ -160,8 +218,8 @@ public class GroupService {
                 .createdBy(group.getCreatedBy().getId())
                 .createdAt(group.getCreatedAt())
                 .updatedAt(group.getUpdatedAt())
-                .memberIds(List.of()) // Would be populated from UserGroup entity
-                .memberCount(0) // Would be calculated from UserGroup entity
+                .memberIds(memberIds)
+                .memberCount(members.size())
                 .build();
     }
 }

@@ -40,4 +40,13 @@ public interface GroupRepository extends JpaRepository<Group, UUID> {
            "JOIN GroupChatMessage gcm ON gcm.group.id = g.id " +
            "WHERE gcm.sender.id = :userId")
     Long countGroupsWithMessages(@Param("userId") UUID userId);
+    
+    /**
+     * Find groups where the user is a member
+     */
+    @Query("SELECT g FROM Group g " +
+           "JOIN GroupMember gm ON gm.group.id = g.id " +
+           "WHERE gm.user.id = :userId " +
+           "ORDER BY gm.joinedAt DESC")
+    List<Group> findGroupsByUserId(@Param("userId") UUID userId);
 }
