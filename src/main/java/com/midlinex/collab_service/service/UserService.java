@@ -17,10 +17,8 @@ import com.midlinex.collab_service.dto.GroupDTO;
 import com.midlinex.collab_service.dto.UserDTO;
 import com.midlinex.collab_service.dto.UserStatusDTO;
 import com.midlinex.collab_service.model.Group;
-import com.midlinex.collab_service.model.PrivateChatMessage;
 import com.midlinex.collab_service.model.User;
 import com.midlinex.collab_service.repository.GroupRepository;
-import com.midlinex.collab_service.repository.PrivateChatMessageRepository;
 import com.midlinex.collab_service.repository.UserRepository;
 
 import lombok.RequiredArgsConstructor;
@@ -34,7 +32,7 @@ public class UserService {
 
     private final UserRepository userRepository;
     private final GroupRepository groupRepository;
-    private final PrivateChatMessageRepository privateChatMessageRepository;
+    private final PrivateMessageService privateMessageService;
 
     /**
      * Create a new user
@@ -237,9 +235,8 @@ public class UserService {
     @Transactional(readOnly = true)
     public Page<ChatMessageDTO> getChatBetweenUsers(UUID user1Id, UUID user2Id, int page, int size) {
         Pageable pageable = PageRequest.of(page, size);
-        Page<com.midlinex.collab_service.model.PrivateChatMessage> messagePage = privateChatMessageRepository.findPrivateMessagesBetweenUsers(user1Id, user2Id, pageable);
-        List<ChatMessageDTO> dtos = messagePage.getContent().stream().map(this::convertToChatMessageDTO).toList();
-        return new PageImpl<>(dtos, pageable, messagePage.getTotalElements());
+        // Delegate to PrivateMessageService which handles proper decryption
+        return privateMessageService.getPrivateMessages(user1Id, user2Id, pageable);
     }
 
     /**
@@ -285,24 +282,6 @@ public class UserService {
                 .updatedAt(group.getUpdatedAt())
                 .memberIds(List.of()) // Would be populated from UserGroup entity
                 .memberCount(0) // Would be calculated from UserGroup entity
-                .build();
-    }
-
-    /**
-     * Convert PrivateChatMessage entity to ChatMessageDTO
-     */
-    private ChatMessageDTO convertToChatMessageDTO(PrivateChatMessage msg) {
-        return ChatMessageDTO.builder()
-                .id(msg.getId())
-                .senderId(msg.getSender().getId())
-                .recipientId(msg.getRecipient().getId())
-                .content(msg.getEncryptedContent())
-                .type(ChatMessageDTO.MessageType.valueOf(msg.getType()))
-                .createdAt(msg.getCreatedAt())
-                .deliveredAt(msg.getDeliveredAt())
-                .readAt(msg.getReadAt())
-                .isEdited(msg.getIsEdited() != null ? msg.getIsEdited() : false)
-                .editedAt(msg.getEditedAt())
                 .build();
     }
 }

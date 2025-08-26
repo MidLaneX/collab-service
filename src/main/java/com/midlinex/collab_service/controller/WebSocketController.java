@@ -1,5 +1,6 @@
 package com.midlinex.collab_service.controller;
 
+import java.time.Instant;
 import java.util.UUID;
 
 import org.springframework.messaging.handler.annotation.MessageMapping;
@@ -9,8 +10,8 @@ import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.stereotype.Controller;
 
 import com.midlinex.collab_service.dto.ChatMessageDTO;
-import com.midlinex.collab_service.service.PrivateMessageService;
 import com.midlinex.collab_service.service.GroupMessageService;
+import com.midlinex.collab_service.service.PrivateMessageService;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -32,21 +33,37 @@ public class WebSocketController {
         if (headerAccessor.getSessionAttributes() != null) {
             headerAccessor.getSessionAttributes().put("userId", request.userId());
             headerAccessor.getSessionAttributes().put("username", request.username());
+            // mark session status as ONLINE
+            headerAccessor.getSessionAttributes().put("status", "ONLINE");
         }
         
         log.info("User {} connected successfully", request.userId());
+        // Broadcast user ONLINE status
+        messagingTemplate.convertAndSend("/topic/status", new StatusUpdate(request.userId(), "ONLINE", null));
     }
 
     @MessageMapping("/chat.disconnect")
     public void handleDisconnect(@Payload DisconnectRequest request, SimpMessageHeaderAccessor headerAccessor) {
         log.info("User disconnecting: {}", request.userId());
         
-        // Clean up session if needed
+        // Prefer userId from session if available
+        String sessionUserId = null;
+        if (headerAccessor.getSessionAttributes() != null) {
+            sessionUserId = (String) headerAccessor.getSessionAttributes().get("userId");
+            // mark status in session
+            headerAccessor.getSessionAttributes().put("status", "OFFLINE");
+        }
+
+        String userId = sessionUserId != null ? sessionUserId : request.userId();
+
+        log.info("User {} disconnected successfully", userId);
+        // Broadcast user OFFLINE status with last seen timestamp
+        messagingTemplate.convertAndSend("/topic/status", new StatusUpdate(userId, "OFFLINE", Instant.now()));
+
+        // Clean up session after broadcasting
         if (headerAccessor.getSessionAttributes() != null) {
             headerAccessor.getSessionAttributes().clear();
         }
-        
-        log.info("User {} disconnected successfully", request.userId());
     }
 
     @MessageMapping("/chat.sendMessage")
@@ -146,4 +163,13 @@ public class WebSocketController {
         String chatType,
         String type
     ) {}
+    // User status update payload and event
+    public record StatusRequest(String userId, String status) {}
+    public record StatusUpdate(String userId, String status, Instant timestamp) {}
+
+    @MessageMapping("/chat.status")
+    public void handleStatus(@Payload StatusRequest request) {
+        StatusUpdate update = new StatusUpdate(request.userId(), request.status(), Instant.now());
+        messagingTemplate.convertAndSend("/topic/status", update);
+    }
 }

@@ -1,5 +1,6 @@
 package com.midlinex.collab_service.service;
 
+import java.nio.charset.StandardCharsets;
 import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
 import java.security.Security;
@@ -67,7 +68,7 @@ public class EncryptionService {
             GCMParameterSpec gcmParameterSpec = new GCMParameterSpec(GCM_TAG_LENGTH * 8, iv);
             cipher.init(Cipher.ENCRYPT_MODE, key, gcmParameterSpec);
             
-            byte[] encryptedData = cipher.doFinal(plaintext.getBytes());
+            byte[] encryptedData = cipher.doFinal(plaintext.getBytes(StandardCharsets.UTF_8));
             
             // Combine IV and encrypted data
             byte[] encryptedWithIv = new byte[GCM_IV_LENGTH + encryptedData.length];
@@ -100,7 +101,7 @@ public class EncryptionService {
             cipher.init(Cipher.DECRYPT_MODE, key, gcmParameterSpec);
             
             byte[] decryptedData = cipher.doFinal(encryptedData);
-            return new String(decryptedData);
+            return new String(decryptedData, StandardCharsets.UTF_8);
         } catch (Exception e) {
             log.error("Error decrypting data", e);
             throw new RuntimeException("Decryption failed", e);

@@ -44,11 +44,13 @@ public class ChatController {
             @RequestParam(defaultValue = "20") int size
     ) {
         try {
+     
             Pageable pageable = PageRequest.of(page, size);
             Page<ChatMessageDTO> messages = privateMessageService.getPrivateMessages(userId1, userId2, pageable);
+     
             return ResponseEntity.ok(messages);
         } catch (Exception e) {
-            log.error("Error getting private messages", e);
+            log.error("Error getting private messages between {} and {}", userId1, userId2, e);
             return ResponseEntity.internalServerError().build();
         }
     }
@@ -63,11 +65,16 @@ public class ChatController {
             @RequestParam(defaultValue = "20") int size
     ) {
         try {
+            log.info("Getting group messages for group {} (page: {}, size: {})", groupId, page, size);
+            
             Pageable pageable = PageRequest.of(page, size);
             Page<ChatMessageDTO> messages = groupMessageService.getGroupMessages(groupId, pageable);
+            
+            log.info("Successfully retrieved {} group messages (decrypted)", messages.getContent().size());
+            
             return ResponseEntity.ok(messages);
         } catch (Exception e) {
-            log.error("Error getting group messages", e);
+            log.error("Error getting group messages for group {}", groupId, e);
             return ResponseEntity.internalServerError().build();
         }
     }

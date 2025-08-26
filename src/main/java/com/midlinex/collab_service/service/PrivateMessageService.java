@@ -86,10 +86,21 @@ public class PrivateMessageService {
     /**
      * Get private messages between two users with decryption
      */
+    @Transactional(readOnly = true)
     public Page<ChatMessageDTO> getPrivateMessages(UUID userId1, UUID userId2, Pageable pageable) {
+        log.info("Getting private messages between users: {} and {} with decryption", userId1, userId2);
+        Optional<EncryptionKey> encryptionKeyOpt = keyManagementService.getPrivateChatKey(userId1, userId2);
+        if (encryptionKeyOpt.isEmpty()) {
+            throw new RuntimeException("Encryption key not found for users: " + userId1 + " and " + userId2);
+        }
+
+        EncryptionKey encryptionKey = encryptionKeyOpt.get();
+        SecretKey secretKey = keyManagementService.getSecretKey(encryptionKey);
         Page<PrivateChatMessage> messages = privateMessageRepository.findPrivateMessagesBetweenUsers(userId1, userId2, pageable);
         
-        return messages.map(this::convertToDTOWithDecryption);
+        log.info("Found {} private messages, applying decryption", messages.getContent().size());
+        Page<ChatMessageDTO> decrypted = messages.map(m -> convertToDTOWithDecryption(m, secretKey));
+    return decrypted;
     }
 
     /**
@@ -190,19 +201,41 @@ public class PrivateMessageService {
     /**
      * Convert entity to DTO with decryption
      */
-    private ChatMessageDTO convertToDTOWithDecryption(PrivateChatMessage message) {
-        String decryptedContent = null;
-        
-        try {
-            if (message.getEncryptionKey() != null) {
-                SecretKey secretKey = keyManagementService.getSecretKey(message.getEncryptionKey());
-                decryptedContent = encryptionService.decrypt(message.getEncryptedContent(), secretKey);
-            }
-        } catch (Exception e) {
-            log.error("Error decrypting message content", e);
-            decryptedContent = "[Decryption failed]";
-        }
 
+    /**
+     * Optimized decryption using an already-fetched active chat SecretKey. Falls back
+     * to the message's own key if it differs (e.g. after rotation) or if decryption fails.
+     */
+    private ChatMessageDTO convertToDTOWithDecryption(PrivateChatMessage message, SecretKey activeKey) {
+        String cipher = message.getEncryptedContent();
+        String decryptedContent;
+        
+        if (cipher == null) {
+            decryptedContent = null;
+        } else if (message.getEncryptionKey() == null) {
+            // Legacy or plaintext content
+            decryptedContent = cipher;
+            log.debug("Message {} has no encryption key; using content as plaintext.", message.getId());
+        } else {
+            try {
+                // Attempt decryption using the active key (the one used when saving the message)
+                decryptedContent = encryptionService.decrypt(cipher, activeKey);
+                log.debug("Successfully decrypted message {} with active key", message.getId());
+            } catch (Exception primaryEx) {
+                log.warn("Primary decryption failed for message {}: {}; attempting fallback.", 
+                         message.getId(), primaryEx.getMessage());
+                try {
+                    // Fallback: use the key attached with the message, covering key rotation scenarios
+                    SecretKey fallbackKey = keyManagementService.getSecretKey(message.getEncryptionKey());
+                    decryptedContent = encryptionService.decrypt(cipher, fallbackKey);
+                    log.debug("Fallback decryption succeeded for message {}.", message.getId());
+                } catch (Exception fallbackEx) {
+                    log.error("Fallback decryption failed for message {}: {}", message.getId(), fallbackEx.getMessage());
+                    decryptedContent = "[Decryption failed]";
+                }
+            }
+        }
+        
         return convertToDTO(message, decryptedContent);
     }
 
