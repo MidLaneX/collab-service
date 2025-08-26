@@ -117,9 +117,9 @@ public class WebSocketController {
                 );
                 log.info("Message confirmation sent to sender {} via topic", senderId);
                 
-            } else if ("GROUP".equals(request.chatType()) && request.chatId() != null) {
+            } else if ("GROUP".equals(request.chatType()) && (request.chatId() != null || request.groupId() != null)) {
                 // Handle group message
-                UUID groupId = UUID.fromString(request.chatId());
+                UUID groupId = UUID.fromString(request.groupId() != null ? request.groupId() : request.chatId());
                 
                 log.info("Sending group message from {} to group {}: {}", senderId, groupId, request.content());
                 
@@ -160,6 +160,7 @@ public class WebSocketController {
         String recipientId,
         String content,
         String chatId,
+        String groupId,
         String chatType,
         String type
     ) {}

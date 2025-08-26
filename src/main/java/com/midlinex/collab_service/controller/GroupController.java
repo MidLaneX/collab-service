@@ -16,7 +16,9 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.midlinex.collab_service.dto.ChatMessageDTO;
 import com.midlinex.collab_service.dto.GroupDTO;
+import com.midlinex.collab_service.service.GroupMessageService;
 import com.midlinex.collab_service.service.GroupService;
 
 import lombok.RequiredArgsConstructor;
@@ -30,6 +32,7 @@ import lombok.extern.slf4j.Slf4j;
 public class GroupController {
 
     private final GroupService groupService;
+    private final GroupMessageService groupMessageService;
 
     /**
      * Create a new group
@@ -165,7 +168,39 @@ public class GroupController {
         }
     }
 
+    /**
+     * Send a message to a group
+     */
+    @PostMapping("/{groupId}/messages")
+    public ResponseEntity<ChatMessageDTO> sendGroupMessage(
+            @PathVariable UUID groupId,
+            @RequestBody SendGroupMessageRequest request
+    ) {
+        try {
+            log.info("Sending message to group {} from user {}", groupId, request.senderId());
+            
+            // Create ChatMessageDTO
+            ChatMessageDTO messageDto = ChatMessageDTO.builder()
+                .senderId(request.senderId())
+                .groupId(groupId)
+                .content(request.content())
+                .type(ChatMessageDTO.MessageType.valueOf(request.type() != null ? request.type() : "TEXT"))
+                .chatType(ChatMessageDTO.ChatType.GROUP)
+                .build();
+            
+            // Save message to database
+            ChatMessageDTO savedMessage = groupMessageService.saveGroupMessage(messageDto);
+            
+            log.info("Group message saved: {}", savedMessage.getId());
+            return ResponseEntity.status(HttpStatus.CREATED).body(savedMessage);
+        } catch (Exception e) {
+            log.error("Error sending group message", e);
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).build();
+        }
+    }
+
     // Request DTOs
     public record CreateGroupRequest(String name, String description, UUID createdBy) {}
     public record UpdateGroupRequest(String name, String description) {}
+    public record SendGroupMessageRequest(UUID senderId, String content, String type) {}
 }

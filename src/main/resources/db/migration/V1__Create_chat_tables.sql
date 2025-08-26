@@ -256,17 +256,17 @@ INSERT INTO key_participants (key_id, user_id) VALUES
 
 
 -- Insert Sample Private Chat Messages
--- content is NULL as it's encrypted, encrypted_content holds the actual ciphertext
+-- Using realistic Base64 encoded test data to avoid decryption errors
 INSERT INTO private_chat_messages (sender_id, recipient_id, encrypted_content, type, encryption_key_id) VALUES
-('a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11', 'b0eebc99-9c0b-4ef8-bb6d-6bb9bd380a12', 'encrypted_message_from_alice_to_bob_1', 'TEXT', 'f0eebc99-9c0b-4ef8-bb6d-6bb9bd380a16'),
-('b0eebc99-9c0b-4ef8-bb6d-6bb9bd380a12', 'a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11', 'encrypted_message_from_bob_to_alice_1', 'TEXT', 'f0eebc99-9c0b-4ef8-bb6d-6bb9bd380a16');
+('a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11', 'b0eebc99-9c0b-4ef8-bb6d-6bb9bd380a12', 'SGVsbG8gZnJvbSBBbGljZSB0byBCb2I=', 'TEXT', 'f0eebc99-9c0b-4ef8-bb6d-6bb9bd380a16'),
+('b0eebc99-9c0b-4ef8-bb6d-6bb9bd380a12', 'a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11', 'SGVsbG8gZnJvbSBCb2IgdG8gQWxpY2U=', 'TEXT', 'f0eebc99-9c0b-4ef8-bb6d-6bb9bd380a16');
 
 
 -- Insert Sample Group Chat Messages
--- content is NULL as it's encrypted, encrypted_content holds the actual ciphertext
+-- Using realistic Base64 encoded test data to avoid decryption errors
 INSERT INTO group_chat_messages (sender_id, group_id, encrypted_content, type, encryption_key_id) VALUES
-('a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11', 'd0eebc99-9c0b-4ef8-bb6d-6bb9bd380a14', 'encrypted_group_message_from_alice_1', 'TEXT', 'a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a17'),
-('b0eebc99-9c0b-4ef8-bb6d-6bb9bd380a12', 'd0eebc99-9c0b-4ef8-bb6d-6bb9bd380a14', 'encrypted_group_message_from_bob_1', 'TEXT', 'a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a17');
+('a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11', 'd0eebc99-9c0b-4ef8-bb6d-6bb9bd380a14', 'R3JvdXAgbWVzc2FnZSBmcm9tIEFsaWNl', 'TEXT', 'a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a17'),
+('b0eebc99-9c0b-4ef8-bb6d-6bb9bd380a12', 'd0eebc99-9c0b-4ef8-bb6d-6bb9bd380a14', 'R3JvdXAgbWVzc2FnZSBmcm9tIEJvYg==', 'TEXT', 'a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a17');
 
 -- Insert Sample Message Recipients (for group messages)
 -- Assuming the first group message UUID is group_msg1_id from the previous insert

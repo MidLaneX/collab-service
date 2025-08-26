@@ -70,8 +70,6 @@ public class ChatController {
             Pageable pageable = PageRequest.of(page, size);
             Page<ChatMessageDTO> messages = groupMessageService.getGroupMessages(groupId, pageable);
             
-            log.info("Successfully retrieved {} group messages (decrypted)", messages.getContent().size());
-            
             return ResponseEntity.ok(messages);
         } catch (Exception e) {
             log.error("Error getting group messages for group {}", groupId, e);

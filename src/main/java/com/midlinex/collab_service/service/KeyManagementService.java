@@ -159,11 +159,69 @@ public class KeyManagementService {
         return newKey;
     }
 
-    /**
+        /**
      * Get SecretKey object from EncryptionKey
      */
     public SecretKey getSecretKey(EncryptionKey encryptionKey) {
-        return encryptionService.stringToKey(encryptionKey.getKeyData());
+        try {
+            log.debug("Converting encryption key to SecretKey. KeyId: {}, KeyData length: {}", 
+                     encryptionKey.getId(), encryptionKey.getKeyData().length());
+            
+            // Check if key data looks like a placeholder/invalid key
+            if (isInvalidKeyData(encryptionKey.getKeyData())) {
+                log.warn("Detected invalid/placeholder key data for key {}. Generating new key.", encryptionKey.getId());
+                
+                // Generate a new valid key and update the database
+                SecretKey newSecretKey = encryptionService.generateKey();
+                String newKeyData = encryptionService.keyToString(newSecretKey);
+                
+                // Update the encryption key in database
+                encryptionKey.setKeyData(newKeyData);
+                encryptionKeyRepository.save(encryptionKey);
+                
+                log.info("Generated and saved new key for key ID: {}", encryptionKey.getId());
+                return newSecretKey;
+            }
+            
+            return encryptionService.stringToKey(encryptionKey.getKeyData());
+        } catch (Exception e) {
+            log.error("Failed to get secret key for encryption key {}: {}", encryptionKey.getId(), e.getMessage());
+            log.debug("Key data that failed: '{}'", encryptionKey.getKeyData());
+            throw new RuntimeException("Failed to decode encryption key: " + e.getMessage(), e);
+        }
+    }
+    
+    /**
+     * Check if key data is invalid/placeholder
+     */
+    private boolean isInvalidKeyData(String keyData) {
+        if (keyData == null || keyData.trim().isEmpty()) {
+            return true;
+        }
+        
+        // Check if it contains characters that are not valid Base64
+        if (keyData.contains("_") || keyData.contains(" ") || keyData.length() < 20) {
+            return true;
+        }
+        
+        // Check if it looks like a placeholder text
+        String lowerData = keyData.toLowerCase();
+        if (lowerData.contains("placeholder") || 
+            lowerData.contains("dummy") || 
+            lowerData.contains("sample") ||
+            lowerData.contains("encrypted_symmetric_key") ||
+            lowerData.contains("dev_team") ||
+            lowerData.contains("alice_bob")) {
+            return true;
+        }
+        
+        // Try to decode as Base64 to verify it's valid
+        try {
+            byte[] decoded = java.util.Base64.getDecoder().decode(keyData);
+            return decoded.length != 32; // AES-256 keys should be 32 bytes
+        } catch (Exception e) {
+            return true;
+        }
     }
 
     /**
