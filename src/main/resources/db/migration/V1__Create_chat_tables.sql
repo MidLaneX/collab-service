@@ -12,9 +12,9 @@ CREATE TABLE IF NOT EXISTS users (
     email VARCHAR(255) UNIQUE, -- User's email address (optional, if synced from User Service for display/contact)
     public_key TEXT, -- User's public key for End-to-End Encryption (E2EE) (synced from User Service or generated client-side and stored here)
     status VARCHAR(50) DEFAULT 'offline' CHECK (status IN ('online', 'offline', 'away', 'busy')), -- User's online status within the messaging context
-    last_active_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, -- Timestamp of last activity
-    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP, -- Timestamp when the user was created (synced from User Service)
-    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP -- Timestamp of last update (synced from User Service)
+    last_active_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP, -- Timestamp of last activity
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP, -- Timestamp when the user was created (synced from User Service)
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP -- Timestamp of last update (synced from User Service)
 );
 
 -- Indexes for users table
@@ -31,8 +31,8 @@ CREATE TABLE IF NOT EXISTS groups (
     name VARCHAR(255) NOT NULL, -- Name of the group
     description TEXT, -- Optional description of the group
     created_by UUID NOT NULL, -- User ID of the group creator (changed to UUID)
-    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP, -- Timestamp when the group was created
-    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP, -- Timestamp of last update
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP, -- Timestamp when the group was created
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP, -- Timestamp of last update
     FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE RESTRICT -- Prevent deleting user if they created a group
 );
 
@@ -47,7 +47,7 @@ CREATE INDEX IF NOT EXISTS idx_groups_created_by ON groups(created_by);
 CREATE TABLE IF NOT EXISTS group_members (
     group_id UUID NOT NULL,
     user_id UUID NOT NULL,
-    joined_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP, -- Timestamp when the user joined the group
+    joined_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP, -- Timestamp when the user joined the group
     role VARCHAR(50) DEFAULT 'member' CHECK (role IN ('member', 'admin')), -- User's role in the group
     PRIMARY KEY (group_id, user_id), -- Composite primary key
     FOREIGN KEY (group_id) REFERENCES groups(id) ON DELETE CASCADE, -- If group is deleted, remove members
@@ -68,8 +68,8 @@ CREATE TABLE IF NOT EXISTS encryption_keys (
     chat_type VARCHAR(50) NOT NULL CHECK (chat_type IN ('PRIVATE', 'GROUP')), -- Type of chat this key is for
     chat_identifier VARCHAR(255) NOT NULL, -- For PRIVATE: concatenated user IDs (e.g., 'user1_user2'), For GROUP: group_id
     created_by UUID NOT NULL, -- User ID who created/initiated this key (changed to UUID)
-    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP, -- Timestamp when the key was generated
-    expires_at TIMESTAMP, -- Optional timestamp for key expiration/rotation
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP, -- Timestamp when the key was generated
+    expires_at TIMESTAMPTZ, -- Optional timestamp for key expiration/rotation
     is_active BOOLEAN NOT NULL DEFAULT TRUE, -- Flag indicating if the key is currently active
     FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE RESTRICT
 );
@@ -106,11 +106,11 @@ CREATE TABLE IF NOT EXISTS private_chat_messages (
     encrypted_content TEXT, -- Encrypted message content
     type VARCHAR(50) NOT NULL CHECK (type IN ('TEXT', 'FILE', 'IMAGE', 'SYSTEM')), -- Type of message
     encryption_key_id UUID, -- Foreign key to encryption_keys if message is encrypted
-    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP, -- Timestamp when the message was sent
-    delivered_at TIMESTAMP, -- Timestamp when the message was delivered
-    read_at TIMESTAMP, -- Timestamp when the message was read by the recipient
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP, -- Timestamp when the message was sent
+    delivered_at TIMESTAMPTZ, -- Timestamp when the message was delivered
+    read_at TIMESTAMPTZ, -- Timestamp when the message was read by the recipient
     is_edited BOOLEAN NOT NULL DEFAULT FALSE, -- Flag if message was edited
-    edited_at TIMESTAMP, -- Timestamp of last edit
+    edited_at TIMESTAMPTZ, -- Timestamp of last edit
     FOREIGN KEY (sender_id) REFERENCES users(id) ON DELETE RESTRICT,
     FOREIGN KEY (recipient_id) REFERENCES users(id) ON DELETE RESTRICT,
     FOREIGN KEY (encryption_key_id) REFERENCES encryption_keys(id) ON DELETE SET NULL
@@ -134,9 +134,9 @@ CREATE TABLE IF NOT EXISTS group_chat_messages (
     encrypted_content TEXT, -- Encrypted message content
     type VARCHAR(50) NOT NULL CHECK (type IN ('TEXT', 'FILE', 'IMAGE', 'SYSTEM')), -- Type of message
     encryption_key_id UUID, -- Foreign key to encryption_keys if message is encrypted
-    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP, -- Timestamp when the message was sent
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP, -- Timestamp when the message was sent
     is_edited BOOLEAN NOT NULL DEFAULT FALSE, -- Flag if message was edited
-    edited_at TIMESTAMP, -- Timestamp of last edit
+    edited_at TIMESTAMPTZ, -- Timestamp of last edit
     FOREIGN KEY (sender_id) REFERENCES users(id) ON DELETE RESTRICT,
     FOREIGN KEY (group_id) REFERENCES groups(id) ON DELETE RESTRICT,
     FOREIGN KEY (encryption_key_id) REFERENCES encryption_keys(id) ON DELETE SET NULL
@@ -155,8 +155,8 @@ CREATE INDEX IF NOT EXISTS idx_group_chat_messages_type ON group_chat_messages(t
 CREATE TABLE IF NOT EXISTS message_recipients (
     message_id UUID NOT NULL,
     recipient_id UUID NOT NULL, -- Changed to UUID
-    delivered_at TIMESTAMP,
-    read_at TIMESTAMP,
+    delivered_at TIMESTAMPTZ,
+    read_at TIMESTAMPTZ,
     PRIMARY KEY (message_id, recipient_id), -- Composite primary key
     FOREIGN KEY (message_id) REFERENCES group_chat_messages(id) ON DELETE CASCADE,
     FOREIGN KEY (recipient_id) REFERENCES users(id) ON DELETE CASCADE
@@ -185,8 +185,8 @@ CREATE TABLE IF NOT EXISTS file_metadata (
     group_message_id UUID, -- Foreign key to group_chat_messages (nullable)
     is_encrypted BOOLEAN NOT NULL DEFAULT FALSE, -- Flag if the file content itself is encrypted at rest
     encryption_key_id UUID, -- Foreign key to encryption_keys if the file is encrypted
-    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP, -- Timestamp when the file was uploaded
-    expires_at TIMESTAMP, -- Optional expiration timestamp for temporary files
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP, -- Timestamp when the file was uploaded
+    expires_at TIMESTAMPTZ, -- Optional expiration timestamp for temporary files
 
     -- Constraint to ensure file is linked to either a private or group message, but not both
     CONSTRAINT chk_message_link CHECK (
@@ -218,9 +218,9 @@ TRUNCATE TABLE file_metadata, message_recipients, group_chat_messages, private_c
 
 -- Insert Sample Users
 INSERT INTO users (id, username, email, public_key, status) VALUES
-('a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11', 'AliceSmith', 'alice@example.com', '-----BEGIN PUBLIC KEY-----AlicePublicKey-----END PUBLIC KEY-----', 'online'),
-('b0eebc99-9c0b-4ef8-bb6d-6bb9bd380a12', 'BobJohnson', 'bob@example.com', '-----BEGIN PUBLIC KEY-----BobPublicKey-----END PUBLIC KEY-----', 'online'),
-('c0eebc99-9c0b-4ef8-bb6d-6bb9bd380a13', 'CharlieBrown', 'charlie@example.com', '-----BEGIN PUBLIC KEY-----CharliePublicKey-----END PUBLIC KEY-----', 'offline');
+('a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11', 'Parakrama', 'parakrama@example.com', '-----BEGIN PUBLIC KEY-----AlicePublicKey-----END PUBLIC KEY-----', 'online'),
+('b0eebc99-9c0b-4ef8-bb6d-6bb9bd380a12', 'Pasindu', 'pasindu@example.com', '-----BEGIN PUBLIC KEY-----BobPublicKey-----END PUBLIC KEY-----', 'online'),
+('c0eebc99-9c0b-4ef8-bb6d-6bb9bd380a13', 'Rashmika', 'rashmika@example.com', '-----BEGIN PUBLIC KEY-----CharliePublicKey-----END PUBLIC KEY-----', 'offline');
 
 -- Insert Sample Groups
 INSERT INTO groups (id, name, description, created_by) VALUES
