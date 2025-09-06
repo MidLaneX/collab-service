@@ -3,462 +3,915 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Collab Service Chat</title>
-    <script src="https://cdn.jsdelivr.net/npm/@stomp/stompjs@7.0.0/bundles/stomp.umd.min.js"></script>
+    <title>Collaborative Messaging System - Test Page</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/sockjs-client/1.6.1/sockjs.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/stomp.js/2.3.3/stomp.min.js"></script>
     <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
         body {
-            font-family: Arial, sans-serif;
-            max-width: 800px;
-            margin: 0 auto;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
             padding: 20px;
-            background-color: #f5f5f5;
         }
+        
         .container {
+            max-width: 1600px;
+            margin: 0 auto;
             background: white;
-            border-radius: 10px;
+            border-radius: 15px;
+            box-shadow: 0 20px 40px rgba(0,0,0,0.1);
+            overflow: hidden;
+        }
+        
+        .header {
+            background: linear-gradient(45deg, #2196F3, #21CBF3);
+            color: white;
+            padding: 30px;
+            text-align: center;
+        }
+        
+        .instructions {
+            background: #fff3cd;
+            border: 1px solid #ffeaa7;
             padding: 20px;
-            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+            margin: 20px;
+            border-radius: 10px;
+            color: #856404;
         }
-        .chat-header {
-            text-align: center;
-            color: #333;
-            margin-bottom: 20px;
-        }
-        .connection-status {
-            padding: 10px;
-            border-radius: 5px;
-            margin-bottom: 20px;
-            text-align: center;
-            font-weight: bold;
-        }
-        .connected { background-color: #d4edda; color: #155724; }
-        .disconnected { background-color: #f8d7da; color: #721c24; }
-        .chat-controls {
-            display: flex;
-            gap: 10px;
-            margin-bottom: 20px;
-            flex-wrap: wrap;
-        }
-        .chat-controls input, .chat-controls button {
+        
+        .step {
+            margin: 10px 0;
             padding: 8px 12px;
-            border: 1px solid #ddd;
+            background: #f8f9fa;
+            border-left: 4px solid #007bff;
             border-radius: 4px;
         }
-        .chat-controls button {
-            background-color: #007bff;
+        
+        .step-number {
+            background: #007bff;
             color: white;
-            cursor: pointer;
+            border-radius: 50%;
+            width: 25px;
+            height: 25px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            margin-right: 10px;
+            font-weight: bold;
+            font-size: 12px;
         }
-        .chat-controls button:hover {
-            background-color: #0056b3;
+        
+        .main-content {
+            display: grid;
+            grid-template-columns: 350px 1fr 350px;
+            min-height: 700px;
         }
-        .chat-controls button:disabled {
-            background-color: #6c757d;
-            cursor: not-allowed;
-        }
-        .message-area {
-            height: 400px;
+        
+        .sidebar {
+            background: #f8f9fa;
+            padding: 20px;
+            border-right: 1px solid #dee2e6;
             overflow-y: auto;
-            border: 1px solid #ddd;
-            padding: 15px;
-            margin-bottom: 20px;
-            background-color: #fafafa;
-            border-radius: 5px;
         }
+        
+        .sidebar h3 {
+            color: #495057;
+            margin-bottom: 15px;
+            padding-bottom: 8px;
+            border-bottom: 2px solid #007bff;
+            font-size: 16px;
+        }
+        
+        .sidebar h4 {
+            color: #6c757d;
+            margin: 15px 0 8px 0;
+            font-size: 14px;
+        }
+        
+        .chat-area {
+            display: flex;
+            flex-direction: column;
+            background: white;
+        }
+        
+        .user-info {
+            background: #e9ecef;
+            padding: 15px;
+            border-bottom: 1px solid #dee2e6;
+        }
+        
+        .messages {
+            flex: 1;
+            overflow-y: auto;
+            padding: 20px;
+            background: #f8f9fa;
+        }
+        
+        .message-input {
+            padding: 15px;
+            border-top: 1px solid #dee2e6;
+            background: white;
+        }
+        
         .message {
             margin-bottom: 15px;
-            padding: 10px;
-            border-radius: 8px;
+            padding: 10px 15px;
+            border-radius: 20px;
             max-width: 70%;
+            word-wrap: break-word;
         }
+        
         .message.sent {
-            background-color: #007bff;
+            background: #007bff;
             color: white;
+            align-self: flex-end;
             margin-left: auto;
         }
+        
         .message.received {
-            background-color: #e9ecef;
+            background: #e9ecef;
             color: #333;
         }
-        .message.system {
-            background-color: #fff3cd;
-            color: #856404;
-            text-align: center;
-            max-width: 100%;
-        }
-        .message-header {
+        
+        .message .meta {
             font-size: 0.8em;
             opacity: 0.7;
-            margin-bottom: 5px;
+            margin-top: 5px;
         }
-        .message-input {
+        
+        .input-group {
             display: flex;
             gap: 10px;
-        }
-        .message-input input {
-            flex: 1;
-            padding: 10px;
-            border: 1px solid #ddd;
-            border-radius: 4px;
-        }
-        .message-input button {
-            padding: 10px 20px;
-            background-color: #28a745;
-            color: white;
-            border: none;
-            border-radius: 4px;
-            cursor: pointer;
-        }
-        .message-input button:hover {
-            background-color: #218838;
-        }
-        .message-input button:disabled {
-            background-color: #6c757d;
-        }
-        .file-upload {
-            margin-bottom: 20px;
-            padding: 15px;
-            border: 1px solid #ddd;
-            border-radius: 5px;
-            background-color: #f8f9fa;
-        }
-        .file-upload input[type="file"] {
             margin-bottom: 10px;
         }
+        
+        .form-control {
+            padding: 10px;
+            border: 1px solid #ddd;
+            border-radius: 8px;
+            font-size: 14px;
+        }
+        
+        .btn {
+            padding: 10px 20px;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 14px;
+            transition: all 0.3s;
+        }
+        
+        .btn-primary {
+            background: #007bff;
+            color: white;
+        }
+        
+        .btn-primary:hover {
+            background: #0056b3;
+        }
+        
+        .btn-success {
+            background: #28a745;
+            color: white;
+        }
+        
+        .btn-danger {
+            background: #dc3545;
+            color: white;
+        }
+        
+        .status {
+            padding: 10px;
+            margin: 10px 0;
+            border-radius: 8px;
+            font-size: 14px;
+        }
+        
+        .status.connected {
+            background: #d4edda;
+            color: #155724;
+            border: 1px solid #c3e6cb;
+        }
+        
+        .status.disconnected {
+            background: #f8d7da;
+            color: #721c24;
+            border: 1px solid #f5c6cb;
+        }
+        
         .typing-indicator {
             font-style: italic;
             color: #666;
             padding: 5px 15px;
         }
+        
+        .online-users {
+            margin-top: 20px;
+        }
+        
+        .user-item {
+            padding: 8px;
+            margin: 5px 0;
+            background: white;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: background 0.3s;
+        }
+        
+        .user-item:hover {
+            background: #e9ecef;
+        }
+        
+        .user-item.active {
+            background: #007bff;
+            color: white;
+        }
+        
+        .api-section {
+            margin-top: 20px;
+            padding: 15px;
+            background: white;
+            border-radius: 8px;
+            border: 1px solid #dee2e6;
+        }
+        
+        .log {
+            background: #f8f9fa;
+            border: 1px solid #dee2e6;
+            padding: 15px;
+            margin-top: 10px;
+            max-height: 250px;
+            overflow-y: auto;
+            font-family: 'Courier New', monospace;
+            font-size: 12px;
+            border-radius: 8px;
+        }
+        
+        .success-message {
+            background: #d4edda;
+            color: #155724;
+            padding: 10px;
+            margin: 10px 0;
+            border-radius: 5px;
+            border: 1px solid #c3e6cb;
+        }
+        
+        .error-message {
+            background: #f8d7da;
+            color: #721c24;
+            padding: 10px;
+            margin: 10px 0;
+            border-radius: 5px;
+            border: 1px solid #f5c6cb;
+        }
+        
+        .test-section {
+            background: #e7f3ff;
+            border: 1px solid #b3d7ff;
+            padding: 15px;
+            margin: 15px 0;
+            border-radius: 8px;
+        }
+        
+        .test-section h4 {
+            color: #0056b3;
+            margin-bottom: 10px;
+        }
+        
+        .button-group {
+            display: flex;
+            gap: 8px;
+            flex-wrap: wrap;
+            margin-top: 10px;
+        }
+        
+        .btn-small {
+            padding: 6px 12px;
+            font-size: 12px;
+        }
     </style>
 </head>
 <body>
     <div class="container">
-        <h1 class="chat-header">🔐 Collab Service Chat</h1>
+        <div class="header">
+            <h1>🚀 Collaborative Messaging System Test</h1>
+            <p>Real-time WebSocket & REST API Testing Platform</p>
+        </div>
         
-        <div id="connectionStatus" class="connection-status disconnected">
-            Disconnected
-        </div>
-
-        <div class="chat-controls">
-            <input type="text" id="userId" placeholder="Your User ID" value="user1">
-            <input type="text" id="recipientId" placeholder="Recipient ID" value="user2">
-            <input type="text" id="groupId" placeholder="Group ID (optional)">
-            <button id="connectBtn" onclick="connect()">Connect</button>
-            <button id="disconnectBtn" onclick="disconnect()" disabled>Disconnect</button>
-        </div>
-
-        <div class="file-upload">
-            <input type="file" id="fileInput">
-            <button onclick="uploadFile()">Upload File</button>
-        </div>
-
-        <div id="messageArea" class="message-area">
-            <div class="message system">
-                <div>Welcome to Collab Service Chat!</div>
-                <div>Enter your user ID and recipient ID, then click Connect to start chatting.</div>
+        <!-- Instructions Section -->
+        <div class="instructions">
+            <h3>📖 How to Test</h3>
+            <div class="step">
+                <span class="step-number">1</span>
+                <strong>Connect:</strong> Enter your User ID and Username, then click "Connect WebSocket"
+            </div>
+            <div class="step">
+                <span class="step-number">2</span>
+                <strong>Test Messages:</strong> Open another browser tab with different User ID to simulate another user
+            </div>
+            <div class="step">
+                <span class="step-number">3</span>
+                <strong>Send Messages:</strong> Type messages and see them appear in real-time
+            </div>
+            <div class="step">
+                <span class="step-number">4</span>
+                <strong>Test Features:</strong> Try typing indicators, file uploads, groups, and REST APIs
             </div>
         </div>
-
-        <div id="typingIndicator" class="typing-indicator" style="display: none;"></div>
-
-        <div class="message-input">
-            <input type="text" id="messageInput" placeholder="Type your message..." disabled>
-            <button id="sendBtn" onclick="sendMessage()" disabled>Send</button>
+        
+        <div class="main-content">
+            <!-- Left Sidebar - Connection & User Management -->
+            <div class="sidebar">
+                <h3>🔌 WebSocket Connection</h3>
+                <div class="input-group">
+                    <input type="text" id="userId" class="form-control" placeholder="Your User ID" value="user1">
+                </div>
+                <div class="input-group">
+                    <input type="text" id="username" class="form-control" placeholder="Your Username" value="Alice">
+                </div>
+                <div class="button-group">
+                    <button id="connectBtn" class="btn btn-primary">Connect WebSocket</button>
+                    <button id="disconnectBtn" class="btn btn-danger">Disconnect</button>
+                </div>
+                
+                <div id="connectionStatus" class="status disconnected">
+                    ❌ Disconnected
+                </div>
+                
+                <h3>👥 Private Chat</h3>
+                <div class="input-group">
+                    <input type="text" id="recipientId" class="form-control" placeholder="Recipient User ID" value="user2">
+                </div>
+                <div class="button-group">
+                    <button onclick="setRecipient()" class="btn btn-success btn-small">Set Chat Target</button>
+                    <button onclick="openNewTab()" class="btn btn-primary btn-small">Open 2nd User</button>
+                </div>
+                
+                <div class="online-users">
+                    <h4>📋 Quick Test Users</h4>
+                    <div class="button-group">
+                        <button onclick="quickUser('user1', 'Alice')" class="btn btn-primary btn-small">Alice (user1)</button>
+                        <button onclick="quickUser('user2', 'Bob')" class="btn btn-success btn-small">Bob (user2)</button>
+                        <button onclick="quickUser('user3', 'Charlie')" class="btn btn-primary btn-small">Charlie (user3)</button>
+                    </div>
+                </div>
+                
+                <!-- REST API Testing -->
+                <div class="test-section">
+                    <h4>🔧 REST API Tests</h4>
+                    <div class="button-group">
+                        <button onclick="testCreateUser()" class="btn btn-primary btn-small">Create User</button>
+                        <button onclick="testGetUsers()" class="btn btn-primary btn-small">Get Users</button>
+                        <button onclick="testCreateGroup()" class="btn btn-success btn-small">Create Group</button>
+                    </div>
+                    <div id="apiLog" class="log"></div>
+                </div>
+            </div>
+            
+            <!-- Center - Chat Area -->
+            <div class="chat-area">
+                <div class="user-info">
+                    <strong>💬 Chat with: <span id="currentChat">No one selected</span></strong>
+                    <div id="typingIndicator" class="typing-indicator"></div>
+                    <div id="messageStatus" class="success-message" style="display: none;"></div>
+                </div>
+                
+                <div id="messages" class="messages">
+                    <div style="text-align: center; color: #6c757d; margin-top: 50px;">
+                        <h4>💬 Start Chatting!</h4>
+                        <p>1. Connect to WebSocket</p>
+                        <p>2. Set a recipient User ID</p>
+                        <p>3. Start typing messages</p>
+                        <p>4. Open another tab to simulate second user</p>
+                    </div>
+                </div>
+                
+                <div class="message-input">
+                    <div class="input-group">
+                        <input type="text" id="messageInput" class="form-control" placeholder="Type your message here..." style="flex: 1">
+                        <button id="sendBtn" class="btn btn-primary">Send Message</button>
+                    </div>
+                    <div class="input-group">
+                        <input type="file" id="fileInput" class="form-control" accept="*/*">
+                        <button id="sendFileBtn" class="btn btn-success">Upload File</button>
+                        <button onclick="clearMessages()" class="btn btn-danger btn-small">Clear Chat</button>
+                    </div>
+                </div>
+            </div>
+            
+            <!-- Right Sidebar - Groups & Settings -->
+            <div class="sidebar">
+                <h3>👥 Group Chat</h3>
+                <div class="input-group">
+                    <input type="text" id="groupId" class="form-control" placeholder="Group ID" value="group1">
+                </div>
+                <div class="input-group">
+                    <input type="text" id="groupName" class="form-control" placeholder="Group Name" value="Test Group">
+                </div>
+                <div class="button-group">
+                    <button id="createGroupBtn" class="btn btn-success btn-small">Create Group</button>
+                    <button id="joinGroupBtn" class="btn btn-primary btn-small">Join Group</button>
+                    <button onclick="sendGroupMessage()" class="btn btn-primary btn-small">Send to Group</button>
+                </div>
+                
+                <div class="test-section">
+                    <h4>🧪 Feature Tests</h4>
+                    <div class="button-group">
+                        <button onclick="testTypingIndicator()" class="btn btn-primary btn-small">Test Typing</button>
+                        <button onclick="testFileUpload()" class="btn btn-success btn-small">Test File</button>
+                        <button onclick="simulateMultiUser()" class="btn btn-primary btn-small">Multi-User Demo</button>
+                    </div>
+                </div>
+                
+                <h3>⚙️ Settings</h3>
+                <label style="display: block; margin: 8px 0;">
+                    <input type="checkbox" id="typingEnabled" checked> Typing indicators
+                </label>
+                <label style="display: block; margin: 8px 0;">
+                    <input type="checkbox" id="readReceiptsEnabled" checked> Read receipts
+                </label>
+                <label style="display: block; margin: 8px 0;">
+                    <input type="checkbox" id="autoScrollEnabled" checked> Auto scroll messages
+                </label>
+                <label style="display: block; margin: 8px 0;">
+                    <input type="checkbox" id="timestampEnabled" checked> Show timestamps
+                </label>
+                
+                <h3>📊 Activity Log</h3>
+                <div class="button-group">
+                    <button onclick="clearActivityLog()" class="btn btn-danger btn-small">Clear Log</button>
+                </div>
+                <div id="activityLog" class="log"></div>
+            </div>
         </div>
     </div>
 
     <script>
+        // Global variables
         let stompClient = null;
         let currentUserId = null;
-        let currentRecipientId = null;
-        let currentGroupId = null;
-        let typingTimer = null;
+        let currentRecipient = null;
+        let isTyping = false;
+        let typingTimeout = null;
 
+        // DOM elements
+        const connectBtn = document.getElementById('connectBtn');
+        const disconnectBtn = document.getElementById('disconnectBtn');
+        const messageInput = document.getElementById('messageInput');
+        const sendBtn = document.getElementById('sendBtn');
+        const messages = document.getElementById('messages');
+        const connectionStatus = document.getElementById('connectionStatus');
+        const activityLog = document.getElementById('activityLog');
+        const apiLog = document.getElementById('apiLog');
+
+        // Event listeners
+        connectBtn.addEventListener('click', connect);
+        disconnectBtn.addEventListener('click', disconnect);
+        sendBtn.addEventListener('click', sendMessage);
+        messageInput.addEventListener('keypress', (e) => {
+            if (e.key === 'Enter') {
+                sendMessage();
+            } else {
+                handleTyping();
+            }
+        });
+        document.getElementById('sendFileBtn').addEventListener('click', sendFile);
+        document.getElementById('createUserBtn').addEventListener('click', createUser);
+        document.getElementById('joinGroupBtn').addEventListener('click', joinGroup);
+
+        // Helper functions for better testing
+        function quickUser(userId, username) {
+            document.getElementById('userId').value = userId;
+            document.getElementById('username').value = username;
+            logActivity(`Set user to: ${username} (${userId})`);
+        }
+
+        function setRecipient() {
+            const recipientId = document.getElementById('recipientId').value;
+            if (recipientId) {
+                document.getElementById('currentChat').textContent = recipientId;
+                logActivity(`Chat target set to: ${recipientId}`);
+                showMessage(`Now chatting with: ${recipientId}`, 'success');
+            }
+        }
+
+        function openNewTab() {
+            const newWindow = window.open(window.location.href, '_blank');
+            logActivity('Opened new tab for second user testing');
+            showMessage('New tab opened! Set different User ID there.', 'success');
+        }
+
+        function clearMessages() {
+            messages.innerHTML = `
+                <div style="text-align: center; color: #6c757d; margin-top: 50px;">
+                    <h4>💬 Chat Cleared!</h4>
+                    <p>Start a new conversation</p>
+                </div>
+            `;
+            logActivity('Chat messages cleared');
+        }
+
+        function clearActivityLog() {
+            activityLog.innerHTML = '';
+            logActivity('Activity log cleared');
+        }
+
+        function showMessage(text, type = 'info') {
+            const statusDiv = document.getElementById('messageStatus');
+            statusDiv.textContent = text;
+            statusDiv.className = type === 'success' ? 'success-message' : 'error-message';
+            statusDiv.style.display = 'block';
+            setTimeout(() => {
+                statusDiv.style.display = 'none';
+            }, 3000);
+        }
+
+        // WebSocket connection
         function connect() {
-            const userId = document.getElementById('userId').value.trim();
-            const recipientId = document.getElementById('recipientId').value.trim();
-            const groupId = document.getElementById('groupId').value.trim();
-
-            if (!userId) {
-                alert('Please enter your User ID');
+            currentUserId = document.getElementById('userId').value;
+            const username = document.getElementById('username').value;
+            
+            if (!currentUserId || !username) {
+                showMessage('Please enter both User ID and Username!', 'error');
                 return;
             }
 
-            currentUserId = userId;
-            currentRecipientId = recipientId;
-            currentGroupId = groupId;
-
-            stompClient = new StompJs.Client({
-                brokerURL: 'ws://localhost:8080/ws',
-                debug: function (str) {
-                    console.log('STOMP Debug: ' + str);
-                },
-                reconnectDelay: 5000,
-                heartbeatIncoming: 4000,
-                heartbeatOutgoing: 4000,
-            });
-
-            stompClient.onConnect = function (frame) {
-                console.log('Connected: ' + frame);
+            logActivity(`Connecting as ${username} (${currentUserId})...`);
+            const socket = new SockJS('http://localhost:8090/ws');
+            stompClient = Stomp.over(socket);
+            
+            stompClient.connect({}, function(frame) {
+                logActivity('✅ WebSocket connected successfully!');
                 updateConnectionStatus(true);
+                showMessage('Connected to WebSocket!', 'success');
                 
                 // Subscribe to private messages
-                stompClient.subscribe('/user/queue/messages', function (message) {
+                stompClient.subscribe('/user/queue/messages', function(message) {
                     const chatMessage = JSON.parse(message.body);
-                    displayMessage(chatMessage, 'received');
+                    displayMessage(chatMessage, false);
+                    logActivity(`📨 Received message from ${chatMessage.senderId}`);
                 });
-
-                // Subscribe to group messages if group ID is provided
-                if (groupId) {
-                    stompClient.subscribe('/topic/group/' + groupId, function (message) {
-                        const chatMessage = JSON.parse(message.body);
-                        displayMessage(chatMessage, chatMessage.senderId === currentUserId ? 'sent' : 'received');
-                    });
-                }
-
+                
                 // Subscribe to typing indicators
-                stompClient.subscribe('/user/queue/typing', function (message) {
-                    const typingData = JSON.parse(message.body);
-                    showTypingIndicator(typingData);
+                stompClient.subscribe('/user/queue/typing', function(message) {
+                    const typingMessage = JSON.parse(message.body);
+                    showTypingIndicator(typingMessage);
                 });
-
+                
                 // Subscribe to user status
-                stompClient.subscribe('/topic/user-status', function (message) {
-                    const statusData = JSON.parse(message.body);
-                    displaySystemMessage(`${statusData.username} is ${statusData.status.toLowerCase()}`);
+                stompClient.subscribe('/topic/user-status', function(message) {
+                    const statusMessage = JSON.parse(message.body);
+                    updateUserStatus(statusMessage);
+                    logActivity(`👤 User status: ${statusMessage.userId} is ${statusMessage.status}`);
                 });
-
-                // Send add user message
-                stompClient.publish({
-                    destination: '/app/chat.addUser',
-                    body: JSON.stringify({
-                        username: userId,
-                        status: 'ONLINE'
-                    })
-                });
-
-                displaySystemMessage(`Connected as ${userId}`);
-            };
-
-            stompClient.onWebSocketError = function (error) {
-                console.error('Error with websocket', error);
-                updateConnectionStatus(false, 'WebSocket error');
-            };
-
-            stompClient.onStompError = function (frame) {
-                console.error('Broker reported error: ' + frame.headers['message']);
-                console.error('Additional details: ' + frame.body);
-                updateConnectionStatus(false, 'STOMP error');
-            };
-
-            stompClient.activate();
+                
+                // Send connect message
+                stompClient.send('/app/chat.connect', {}, JSON.stringify({
+                    userId: currentUserId,
+                    username: username
+                }));
+                
+            }, function(error) {
+                logActivity('❌ Connection failed: ' + error);
+                updateConnectionStatus(false);
+                showMessage('Connection failed! Check if server is running.', 'error');
+            });
         }
 
         function disconnect() {
             if (stompClient !== null) {
-                stompClient.deactivate();
-                updateConnectionStatus(false);
-                displaySystemMessage('Disconnected');
+                stompClient.disconnect();
+                stompClient = null;
             }
+            updateConnectionStatus(false);
+            logActivity('Disconnected from WebSocket');
         }
 
         function sendMessage() {
-            const messageInput = document.getElementById('messageInput');
             const messageContent = messageInput.value.trim();
-
-            if (!messageContent || !stompClient || !stompClient.connected) {
+            const recipientId = document.getElementById('recipientId').value;
+            
+            if (!messageContent) {
+                showMessage('Please type a message!', 'error');
+                return;
+            }
+            
+            if (!recipientId) {
+                showMessage('Please set a recipient User ID!', 'error');
+                return;
+            }
+            
+            if (!stompClient) {
+                showMessage('Please connect to WebSocket first!', 'error');
                 return;
             }
 
             const chatMessage = {
                 senderId: currentUserId,
-                senderName: currentUserId,
+                recipientId: recipientId,
                 content: messageContent,
-                type: 'TEXT',
-                chatType: currentGroupId ? 'GROUP' : 'PRIVATE',
-                recipientId: currentRecipientId,
-                groupId: currentGroupId,
-                recipientIds: currentGroupId ? [currentUserId, currentRecipientId] : null
+                chatType: 'PRIVATE',
+                messageType: 'TEXT',
+                timestamp: new Date().toISOString()
             };
 
-            stompClient.publish({
-                destination: '/app/chat.sendMessage',
-                body: JSON.stringify(chatMessage)
-            });
-
-            displayMessage(chatMessage, 'sent');
+            stompClient.send('/app/chat.sendMessage', {}, JSON.stringify(chatMessage));
+            displayMessage(chatMessage, true);
             messageInput.value = '';
+            stopTyping();
+            logActivity(`📤 Sent message to ${recipientId}: "${messageContent}"`);
         }
 
-        function uploadFile() {
+        function sendFile() {
             const fileInput = document.getElementById('fileInput');
-            const file = fileInput.files[0];
-
-            if (!file) {
-                alert('Please select a file');
+            const recipientId = document.getElementById('recipientId').value;
+            
+            if (!fileInput.files[0] || !recipientId) {
+                alert('Please select a file and recipient');
                 return;
             }
 
+            const file = fileInput.files[0];
             const formData = new FormData();
             formData.append('file', file);
-            formData.append('uploadedBy', currentUserId);
-            formData.append('encrypt', 'true');
-            formData.append('chatId', currentGroupId || `${currentUserId}:${currentRecipientId}`);
-            formData.append('chatType', currentGroupId ? 'GROUP' : 'PRIVATE');
+            formData.append('senderId', currentUserId);
+            formData.append('recipientId', recipientId);
 
-            fetch('/api/files/upload', {
+            fetch('http://localhost:8090/api/files/upload', {
                 method: 'POST',
                 body: formData
             })
             .then(response => response.json())
             .then(data => {
-                if (data.fileId) {
-                    displaySystemMessage(`File uploaded: ${data.originalFilename}`);
-                    
-                    // Send file message
-                    const fileMessage = {
-                        senderId: currentUserId,
-                        senderName: currentUserId,
-                        content: `Shared file: ${data.originalFilename}`,
-                        type: 'FILE',
-                        chatType: currentGroupId ? 'GROUP' : 'PRIVATE',
-                        recipientId: currentRecipientId,
-                        groupId: currentGroupId,
-                        fileUrl: data.fileUrl,
-                        fileName: data.originalFilename,
-                        fileSize: data.fileSize,
-                        fileType: data.contentType
-                    };
-
-                    stompClient.publish({
-                        destination: '/app/chat.sendMessage',
-                        body: JSON.stringify(fileMessage)
-                    });
-
-                    displayMessage(fileMessage, 'sent');
-                } else {
-                    alert('File upload failed: ' + data.error);
-                }
+                logActivity('File uploaded: ' + data.fileName);
+                fileInput.value = '';
             })
             .catch(error => {
-                console.error('Error uploading file:', error);
-                alert('File upload failed');
+                logActivity('File upload error: ' + error);
+            });
+        }
+
+        function handleTyping() {
+            const recipientId = document.getElementById('recipientId').value;
+            
+            if (!recipientId || !stompClient) return;
+
+            if (!isTyping) {
+                isTyping = true;
+                stompClient.send('/app/chat.typing', {}, JSON.stringify({
+                    chatId: recipientId,
+                    chatType: 'PRIVATE',
+                    isTyping: true
+                }));
+            }
+
+            clearTimeout(typingTimeout);
+            typingTimeout = setTimeout(stopTyping, 2000);
+        }
+
+        function stopTyping() {
+            const recipientId = document.getElementById('recipientId').value;
+            
+            if (isTyping && recipientId && stompClient) {
+                isTyping = false;
+                stompClient.send('/app/chat.typing', {}, JSON.stringify({
+                    chatId: recipientId,
+                    chatType: 'PRIVATE',
+                    isTyping: false
+                }));
+            }
+        }
+
+        function joinGroup() {
+            const groupId = document.getElementById('groupId').value;
+            const username = document.getElementById('username').value;
+            
+            if (!groupId || !stompClient) return;
+
+            // Subscribe to group messages
+            stompClient.subscribe('/topic/group/' + groupId, function(message) {
+                const chatMessage = JSON.parse(message.body);
+                displayMessage(chatMessage, chatMessage.senderId === currentUserId);
             });
 
-            fileInput.value = '';
+            // Send join message
+            stompClient.send('/app/chat.joinGroup', {}, JSON.stringify({
+                groupId: groupId,
+                username: username
+            }));
+
+            logActivity('Joined group: ' + groupId);
         }
 
-        function displayMessage(message, type) {
-            const messageArea = document.getElementById('messageArea');
-            const messageElement = document.createElement('div');
-            messageElement.className = `message ${type}`;
-
-            let content = `<div class="message-header">${message.senderName} - ${new Date().toLocaleTimeString()}</div>`;
+        function displayMessage(message, isSent) {
+            // Clear welcome message if it exists
+            if (messages.innerHTML.includes('Start Chatting')) {
+                messages.innerHTML = '';
+            }
             
-            if (message.type === 'FILE') {
-                content += `<div>📎 ${message.content}</div>`;
-                if (message.fileUrl) {
-                    content += `<div><a href="${message.fileUrl}" target="_blank">Download</a></div>`;
-                }
-            } else {
-                content += `<div>${message.content}</div>`;
-            }
-
-            messageElement.innerHTML = content;
-            messageArea.appendChild(messageElement);
-            messageArea.scrollTop = messageArea.scrollHeight;
-        }
-
-        function displaySystemMessage(message) {
-            const messageArea = document.getElementById('messageArea');
-            const messageElement = document.createElement('div');
-            messageElement.className = 'message system';
-            messageElement.innerHTML = `<div>${message}</div>`;
-            messageArea.appendChild(messageElement);
-            messageArea.scrollTop = messageArea.scrollHeight;
-        }
-
-        function updateConnectionStatus(connected, error = null) {
-            const statusElement = document.getElementById('connectionStatus');
-            const connectBtn = document.getElementById('connectBtn');
-            const disconnectBtn = document.getElementById('disconnectBtn');
-            const messageInput = document.getElementById('messageInput');
-            const sendBtn = document.getElementById('sendBtn');
-
-            if (connected) {
-                statusElement.textContent = 'Connected';
-                statusElement.className = 'connection-status connected';
-                connectBtn.disabled = true;
-                disconnectBtn.disabled = false;
-                messageInput.disabled = false;
-                sendBtn.disabled = false;
-            } else {
-                statusElement.textContent = error || 'Disconnected';
-                statusElement.className = 'connection-status disconnected';
-                connectBtn.disabled = false;
-                disconnectBtn.disabled = true;
-                messageInput.disabled = true;
-                sendBtn.disabled = true;
+            const messageDiv = document.createElement('div');
+            messageDiv.className = `message ${isSent ? 'sent' : 'received'}`;
+            
+            const content = message.messageType === 'FILE' 
+                ? `📎 ${message.fileName || 'File'}`
+                : message.content;
+            
+            const timestamp = document.getElementById('timestampEnabled').checked 
+                ? new Date(message.timestamp).toLocaleTimeString()
+                : '';
+            
+            messageDiv.innerHTML = `
+                <div>${content}</div>
+                <div class="meta">${message.senderId}${timestamp ? ' • ' + timestamp : ''}</div>
+            `;
+            
+            messages.appendChild(messageDiv);
+            
+            if (document.getElementById('autoScrollEnabled').checked) {
+                messages.scrollTop = messages.scrollHeight;
             }
         }
 
-        function showTypingIndicator(typingData) {
+        function showTypingIndicator(typingMessage) {
             const indicator = document.getElementById('typingIndicator');
-            if (typingData.isTyping) {
-                indicator.textContent = `${typingData.senderId} is typing...`;
-                indicator.style.display = 'block';
-                
-                // Hide after 3 seconds
-                setTimeout(() => {
-                    indicator.style.display = 'none';
-                }, 3000);
+            if (typingMessage.isTyping) {
+                indicator.textContent = `${typingMessage.userId} is typing...`;
             } else {
-                indicator.style.display = 'none';
+                indicator.textContent = '';
             }
         }
 
-        // Handle typing events
-        document.getElementById('messageInput').addEventListener('input', function() {
-            if (stompClient && stompClient.connected) {
-                clearTimeout(typingTimer);
-                
-                // Send typing indicator
-                stompClient.publish({
-                    destination: '/app/chat.typing',
-                    body: JSON.stringify({
-                        chatId: currentGroupId || `${currentUserId}:${currentRecipientId}`,
-                        chatType: currentGroupId ? 'GROUP' : 'PRIVATE',
-                        isTyping: true
-                    })
+        function updateConnectionStatus(connected) {
+            connectionStatus.className = `status ${connected ? 'connected' : 'disconnected'}`;
+            connectionStatus.textContent = connected ? '✅ Connected' : '❌ Disconnected';
+        }
+
+        function logActivity(message) {
+            const timestamp = new Date().toLocaleTimeString();
+            activityLog.innerHTML += `<div>[${timestamp}] ${message}</div>`;
+            activityLog.scrollTop = activityLog.scrollHeight;
+        }
+
+        // REST API testing functions
+        async function testCreateUser() {
+            const userData = {
+                username: 'testuser_' + Date.now(),
+                email: 'test@example.com',
+                displayName: 'Test User'
+            };
+            
+            try {
+                const response = await fetch('http://localhost:8090/api/users', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(userData)
                 });
-
-                // Stop typing after 2 seconds
-                typingTimer = setTimeout(() => {
-                    stompClient.publish({
-                        destination: '/app/chat.typing',
-                        body: JSON.stringify({
-                            chatId: currentGroupId || `${currentUserId}:${currentRecipientId}`,
-                            chatType: currentGroupId ? 'GROUP' : 'PRIVATE',
-                            isTyping: false
-                        })
-                    });
-                }, 2000);
+                const result = await response.json();
+                logAPI('User created: ' + JSON.stringify(result));
+            } catch (error) {
+                logAPI('Error creating user: ' + error);
             }
-        });
+        }
 
-        // Handle Enter key for sending messages
-        document.getElementById('messageInput').addEventListener('keypress', function(e) {
-            if (e.key === 'Enter') {
-                sendMessage();
+        async function testGetUsers() {
+            try {
+                const response = await fetch('http://localhost:8090/api/users/online');
+                const users = await response.json();
+                logAPI('Online users: ' + JSON.stringify(users));
+            } catch (error) {
+                logAPI('Error getting users: ' + error);
             }
-        });
+        }
 
-        // Cleanup on page unload
-        window.addEventListener('beforeunload', function() {
-            if (stompClient !== null) {
-                stompClient.deactivate();
+        async function testCreateGroup() {
+            const groupData = {
+                name: 'Test Group ' + Date.now(),
+                description: 'A test group',
+                createdBy: currentUserId || 'testuser'
+            };
+            
+            try {
+                const response = await fetch('http://localhost:8090/api/groups', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(groupData)
+                });
+                const result = await response.json();
+                logAPI('Group created: ' + JSON.stringify(result));
+            } catch (error) {
+                logAPI('Error creating group: ' + error);
             }
+        }
+
+        function logAPI(message) {
+            const timestamp = new Date().toLocaleTimeString();
+            apiLog.innerHTML += `<div>[${timestamp}] ${message}</div>`;
+            apiLog.scrollTop = apiLog.scrollHeight;
+        }
+
+        // Additional test functions
+        function testTypingIndicator() {
+            if (!stompClient) {
+                showMessage('Connect first!', 'error');
+                return;
+            }
+            const recipientId = document.getElementById('recipientId').value;
+            if (!recipientId) {
+                showMessage('Set recipient first!', 'error');
+                return;
+            }
+            
+            stompClient.send('/app/chat.typing', {}, JSON.stringify({
+                chatId: recipientId,
+                chatType: 'PRIVATE',
+                isTyping: true
+            }));
+            
+            setTimeout(() => {
+                stompClient.send('/app/chat.typing', {}, JSON.stringify({
+                    chatId: recipientId,
+                    chatType: 'PRIVATE',
+                    isTyping: false
+                }));
+            }, 3000);
+            
+            logActivity('🖊️ Testing typing indicator for 3 seconds');
+        }
+
+        function testFileUpload() {
+            // Create a test file
+            const testContent = `Test file created at ${new Date().toISOString()}`;
+            const blob = new Blob([testContent], { type: 'text/plain' });
+            const file = new File([blob], 'test-file.txt', { type: 'text/plain' });
+            
+            // Set it to the file input
+            const fileInput = document.getElementById('fileInput');
+            const dataTransfer = new DataTransfer();
+            dataTransfer.items.add(file);
+            fileInput.files = dataTransfer.files;
+            
+            logActivity('📁 Test file created and ready for upload');
+            showMessage('Test file ready! Click "Upload File" to send it.', 'success');
+        }
+
+        function simulateMultiUser() {
+            logActivity('🎭 Multi-user simulation started');
+            showMessage('Simulation: Open multiple tabs with different User IDs!', 'success');
+            
+            // Send some demo messages
+            if (stompClient && document.getElementById('recipientId').value) {
+                setTimeout(() => {
+                    messageInput.value = 'Hello! Testing multi-user chat 👋';
+                    sendMessage();
+                }, 1000);
+                
+                setTimeout(() => {
+                    messageInput.value = 'This is a test message from the demo';
+                    sendMessage();
+                }, 3000);
+                
+                setTimeout(() => {
+                    messageInput.value = 'Try opening another tab with a different User ID!';
+                    sendMessage();
+                }, 5000);
+            }
+        }
+
+        function sendGroupMessage() {
+            const groupId = document.getElementById('groupId').value;
+            if (!groupId || !stompClient) {
+                showMessage('Join a group first!', 'error');
+                return;
+            }
+            
+            const message = prompt('Enter group message:');
+            if (message) {
+                const chatMessage = {
+                    senderId: currentUserId,
+                    groupId: groupId,
+                    content: message,
+                    chatType: 'GROUP',
+                    messageType: 'TEXT',
+                    timestamp: new Date().toISOString()
+                };
+                
+                stompClient.send('/app/chat.sendMessage', {}, JSON.stringify(chatMessage));
+                logActivity(`📤 Sent group message to ${groupId}: "${message}"`);
+            }
+        }
+
+        // Auto-connect on page load for testing
+        window.addEventListener('load', () => {
+            setTimeout(() => {
+                logActivity('🚀 Page loaded! Ready to test collaborative messaging.');
+                logActivity('💡 Tip: Open another browser tab to simulate multiple users');
+            }, 500);
         });
     </script>
 </body>

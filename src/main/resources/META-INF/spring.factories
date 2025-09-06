@@ -1,1 +1,0 @@
-org.springframework.context.ApplicationContextInitializer=com.midlinex.collab_service.config.DotenvApplicationContextInitializer

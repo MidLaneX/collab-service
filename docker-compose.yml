@@ -3,7 +3,7 @@ version: '3.8'
 services:
   # PostgreSQL Database
   postgres:
-    image: postgres:13
+    image: postgres:16
     container_name: collab_postgres
     environment:
       POSTGRES_DB: collab
@@ -46,68 +46,8 @@ services:
     networks:
       - collab_network
 
-  # Kafka UI (Optional - for monitoring)
-  kafka-ui:
-    image: provectuslabs/kafka-ui:latest
-    container_name: collab_kafka_ui
-    depends_on:
-      - kafka
-    ports:
-      - "8081:8080"
-    environment:
-      KAFKA_CLUSTERS_0_NAME: local
-      KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS: kafka:9092
-    networks:
-      - collab_network
-
-  # Spring Boot Application
-  app:
-    build: .
-    container_name: collab_service
-    depends_on:
-      - postgres
-      - kafka
-    ports:
-      - "8080:8080"
-    environment:
-      # Database Configuration
-      DB_USERNAME: collab_user
-      DB_PASSWORD: collab_password
-      
-      # Kafka Configuration
-      KAFKA_SERVERS: kafka:9092
-      
-      # Cloudflare R2 Configuration (update with your values)
-      R2_ENDPOINT: https://your-account-id.r2.cloudflarestorage.com
-      R2_ACCESS_KEY: your-access-key
-      R2_SECRET_KEY: your-secret-key
-      R2_BUCKET_NAME: collab-files
-      R2_REGION: auto
-      
-      # Spring Profile
-      SPRING_PROFILES_ACTIVE: docker
-    volumes:
-      - app_logs:/app/logs
-    networks:
-      - collab_network
-    restart: unless-stopped
-
-  # Redis (Optional - for session management/caching)
-  redis:
-    image: redis:7-alpine
-    container_name: collab_redis
-    ports:
-      - "6379:6379"
-    volumes:
-      - redis_data:/data
-    networks:
-      - collab_network
-    restart: unless-stopped
-
 volumes:
   postgres_data:
-  redis_data:
-  app_logs:
 
 networks:
   collab_network:

@@ -1,0 +1,19 @@
+{
+  "name": "Sample JSON Document",
+  "description": "This is a sample JSON file for testing file upload with different content types",
+  "version": "1.0.0",
+  "testData": {
+    "numbers": [1, 2, 3, 4, 5],
+    "strings": ["hello", "world", "test"],
+    "boolean": true,
+    "nested": {
+      "key1": "value1",
+      "key2": "value2"
+    }
+  },
+  "metadata": {
+    "created": "2025-08-06",
+    "purpose": "API testing",
+    "contentType": "application/json"
+  }
+}

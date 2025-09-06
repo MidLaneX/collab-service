@@ -1,20 +1,17 @@
 package com.midlinex.collab_service.controller;
 
-import java.security.Principal;
-import java.time.LocalDateTime;
+import java.time.Instant;
+import java.util.UUID;
 
-import org.springframework.messaging.handler.annotation.DestinationVariable;
 import org.springframework.messaging.handler.annotation.MessageMapping;
 import org.springframework.messaging.handler.annotation.Payload;
-import org.springframework.messaging.handler.annotation.SendTo;
 import org.springframework.messaging.simp.SimpMessageHeaderAccessor;
-import org.springframework.messaging.simp.annotation.SubscribeMapping;
+import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.stereotype.Controller;
 
-import com.midlinex.collab_service.kafka.KafkaConsumerService;
-import com.midlinex.collab_service.kafka.KafkaProducerService;
-import com.midlinex.collab_service.model.ChatMessage;
-import com.midlinex.collab_service.service.MessageService;
+import com.midlinex.collab_service.dto.ChatMessageDTO;
+import com.midlinex.collab_service.service.GroupMessageService;
+import com.midlinex.collab_service.service.PrivateMessageService;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -24,223 +21,156 @@ import lombok.extern.slf4j.Slf4j;
 @Slf4j
 public class WebSocketController {
 
-    private final MessageService messageService;
-    private final KafkaProducerService kafkaProducerService;
-    private final KafkaConsumerService kafkaConsumerService;
+    private final SimpMessagingTemplate messagingTemplate;
+    private final PrivateMessageService privateMessageService;
+    private final GroupMessageService groupMessageService;
 
-    /**
-     * Handle private messages
-     */
+    @MessageMapping("/chat.connect")
+    public void handleConnect(@Payload ConnectRequest request, SimpMessageHeaderAccessor headerAccessor) {
+        log.info("User connecting: {} with username: {}", request.userId(), request.username());
+        
+        // Store user info in session
+        if (headerAccessor.getSessionAttributes() != null) {
+            headerAccessor.getSessionAttributes().put("userId", request.userId());
+            headerAccessor.getSessionAttributes().put("username", request.username());
+            // mark session status as ONLINE
+            headerAccessor.getSessionAttributes().put("status", "ONLINE");
+        }
+        
+        log.info("User {} connected successfully", request.userId());
+        // Broadcast user ONLINE status
+        messagingTemplate.convertAndSend("/topic/status", new StatusUpdate(request.userId(), "ONLINE", null));
+    }
+
+    @MessageMapping("/chat.disconnect")
+    public void handleDisconnect(@Payload DisconnectRequest request, SimpMessageHeaderAccessor headerAccessor) {
+        log.info("User disconnecting: {}", request.userId());
+        
+        // Prefer userId from session if available
+        String sessionUserId = null;
+        if (headerAccessor.getSessionAttributes() != null) {
+            sessionUserId = (String) headerAccessor.getSessionAttributes().get("userId");
+            // mark status in session
+            headerAccessor.getSessionAttributes().put("status", "OFFLINE");
+        }
+
+        String userId = sessionUserId != null ? sessionUserId : request.userId();
+
+        log.info("User {} disconnected successfully", userId);
+        // Broadcast user OFFLINE status with last seen timestamp
+        messagingTemplate.convertAndSend("/topic/status", new StatusUpdate(userId, "OFFLINE", Instant.now()));
+
+        // Clean up session after broadcasting
+        if (headerAccessor.getSessionAttributes() != null) {
+            headerAccessor.getSessionAttributes().clear();
+        }
+    }
+
     @MessageMapping("/chat.sendMessage")
-    public void sendMessage(@Payload ChatMessage chatMessage, SimpMessageHeaderAccessor headerAccessor) {
+    public void handleMessage(@Payload ChatMessageRequest request, SimpMessageHeaderAccessor headerAccessor) {
         try {
-            // Get user from session
-            String userId = getUserIdFromSession(headerAccessor);
-            if (userId == null) {
-                log.error("User not authenticated");
-                return;
+            log.info("Received message: {}", request);
+            
+            // Get sender ID from session or use the one from request
+            String sessionUserId = null;
+            if (headerAccessor.getSessionAttributes() != null) {
+                sessionUserId = (String) headerAccessor.getSessionAttributes().get("userId");
             }
-
-            // Set sender information
-            chatMessage.setSenderId(userId);
-            chatMessage.setCreatedAt(LocalDateTime.now());
-
-            // Save message to database with encryption
-            ChatMessage savedMessage;
-            if (chatMessage.getChatType() == ChatMessage.ChatType.PRIVATE) {
-                savedMessage = messageService.savePrivateMessage(chatMessage);
+            
+            UUID senderId = sessionUserId != null ? UUID.fromString(sessionUserId) : UUID.fromString(request.senderId());
+            
+            log.info("Processing message from sender: {}", senderId);
+            
+            if ("PRIVATE".equals(request.chatType()) && request.recipientId() != null) {
+                // Handle private message
+                UUID recipientId = UUID.fromString(request.recipientId());
+                
+                log.info("Sending private message from {} to {}: {}", senderId, recipientId, request.content());
+                
+                // Create ChatMessageDTO for the service
+                ChatMessageDTO messageDto = ChatMessageDTO.builder()
+                    .senderId(senderId)
+                    .recipientId(recipientId)
+                    .content(request.content())
+                    .type(ChatMessageDTO.MessageType.valueOf(request.type() != null ? request.type() : "TEXT"))
+                    .chatType(ChatMessageDTO.ChatType.PRIVATE)
+                    .build();
+                
+                // Save message to database
+                ChatMessageDTO savedMessage = privateMessageService.savePrivateMessage(messageDto);
+                
+                log.info("Message saved to database: {}", savedMessage);
+                
+                // Send to recipient via topic-based private channel
+                log.info("Sending private message to topic: /topic/private/{}", recipientId);
+                messagingTemplate.convertAndSend(
+                    "/topic/private/" + recipientId,
+                    savedMessage
+                );
+                log.info("Private message sent to recipient {} via topic", recipientId);
+                
+                // Also send back to sender for confirmation (optional)
+                log.info("Sending confirmation to topic: /topic/private/{}", senderId);
+                messagingTemplate.convertAndSend(
+                    "/topic/private/" + senderId,
+                    savedMessage
+                );
+                log.info("Message confirmation sent to sender {} via topic", senderId);
+                
+            } else if ("GROUP".equals(request.chatType()) && (request.chatId() != null || request.groupId() != null)) {
+                // Handle group message
+                UUID groupId = UUID.fromString(request.groupId() != null ? request.groupId() : request.chatId());
+                
+                log.info("Sending group message from {} to group {}: {}", senderId, groupId, request.content());
+                
+                // Create ChatMessageDTO for the service
+                ChatMessageDTO messageDto = ChatMessageDTO.builder()
+                    .senderId(senderId)
+                    .groupId(groupId)
+                    .content(request.content())
+                    .type(ChatMessageDTO.MessageType.valueOf(request.type() != null ? request.type() : "TEXT"))
+                    .chatType(ChatMessageDTO.ChatType.GROUP)
+                    .build();
+                
+                // Save message to database
+                ChatMessageDTO savedMessage = groupMessageService.saveGroupMessage(messageDto);
+                
+                log.info("Group message saved to database: {}", savedMessage);
+                
+                // Send to all group members via WebSocket
+                messagingTemplate.convertAndSend("/topic/chat/" + groupId, savedMessage);
+                
+                log.info("Group message sent to topic /topic/chat/{}", groupId);
             } else {
-                savedMessage = messageService.saveGroupMessage(chatMessage);
+                log.warn("Invalid message format: {}", request);
             }
-
-            // Send to Kafka for processing and broadcasting
-            kafkaProducerService.sendChatMessage(savedMessage);
-
-            log.info("Message sent: {}", savedMessage.getId());
-
+            
         } catch (Exception e) {
-            log.error("Error sending message", e);
+            log.error("Error handling message: {}", request, e);
         }
     }
 
-    /**
-     * Handle typing indicators
-     */
-    @MessageMapping("/chat.typing")
-    public void handleTyping(@Payload TypingMessage typingMessage, SimpMessageHeaderAccessor headerAccessor) {
-        try {
-            String userId = getUserIdFromSession(headerAccessor);
-            if (userId == null) {
-                return;
-            }
+    // Request DTOs
+    public record ConnectRequest(String userId, String username) {}
+    
+    public record DisconnectRequest(String userId) {}
+    
+    public record ChatMessageRequest(
+        String senderId,
+        String recipientId,
+        String content,
+        String chatId,
+        String groupId,
+        String chatType,
+        String type
+    ) {}
+    // User status update payload and event
+    public record StatusRequest(String userId, String status) {}
+    public record StatusUpdate(String userId, String status, Instant timestamp) {}
 
-            kafkaConsumerService.broadcastTypingIndicator(
-                    userId, 
-                    typingMessage.chatId(), 
-                    typingMessage.chatType(), 
-                    typingMessage.isTyping()
-            );
-
-        } catch (Exception e) {
-            log.error("Error handling typing indicator", e);
-        }
+    @MessageMapping("/chat.status")
+    public void handleStatus(@Payload StatusRequest request) {
+        StatusUpdate update = new StatusUpdate(request.userId(), request.status(), Instant.now());
+        messagingTemplate.convertAndSend("/topic/status", update);
     }
-
-    /**
-     * Handle message read receipts
-     */
-    @MessageMapping("/chat.markAsRead")
-    public void markAsRead(@Payload ReadReceiptMessage readReceipt, SimpMessageHeaderAccessor headerAccessor) {
-        try {
-            String userId = getUserIdFromSession(headerAccessor);
-            if (userId == null) {
-                return;
-            }
-
-            // Update message status in database
-            messageService.markAsRead(readReceipt.messageId());
-
-            // Broadcast read receipt
-            kafkaConsumerService.broadcastReadReceipt(
-                    readReceipt.messageId(), 
-                    userId, 
-                    readReceipt.chatId(), 
-                    readReceipt.chatType()
-            );
-
-        } catch (Exception e) {
-            log.error("Error marking message as read", e);
-        }
-    }
-
-    /**
-     * Handle user connection
-     */
-    @MessageMapping("/chat.addUser")
-    @SendTo("/topic/user-status")
-    public UserStatusMessage addUser(@Payload UserStatusMessage userStatus, SimpMessageHeaderAccessor headerAccessor) {
-        try {
-            String userId = getUserIdFromSession(headerAccessor);
-            if (userId == null) {
-                return null;
-            }
-
-            // Store username in session
-            headerAccessor.getSessionAttributes().put("username", userStatus.username());
-            headerAccessor.getSessionAttributes().put("userId", userId);
-
-            // Broadcast user online status
-            kafkaConsumerService.broadcastUserStatus(userId, "ONLINE");
-
-            return new UserStatusMessage(userStatus.username(), "ONLINE", System.currentTimeMillis());
-
-        } catch (Exception e) {
-            log.error("Error adding user", e);
-            return null;
-        }
-    }
-
-    /**
-     * Handle subscription to private chat
-     */
-    @SubscribeMapping("/queue/messages")
-    public void subscribeToPrivateMessages(SimpMessageHeaderAccessor headerAccessor) {
-        String userId = getUserIdFromSession(headerAccessor);
-        log.info("User {} subscribed to private messages", userId);
-    }
-
-    /**
-     * Handle subscription to group chat
-     */
-    @SubscribeMapping("/topic/group/{groupId}")
-    public void subscribeToGroupMessages(@DestinationVariable String groupId, SimpMessageHeaderAccessor headerAccessor) {
-        String userId = getUserIdFromSession(headerAccessor);
-        log.info("User {} subscribed to group {}", userId, groupId);
-    }
-
-    /**
-     * Handle join group
-     */
-    @MessageMapping("/chat.joinGroup")
-    public void joinGroup(@Payload JoinGroupMessage joinGroup, SimpMessageHeaderAccessor headerAccessor) {
-        try {
-            String userId = getUserIdFromSession(headerAccessor);
-            if (userId == null) {
-                return;
-            }
-
-            // Create system message for user joining
-            ChatMessage systemMessage = ChatMessage.builder()
-                    .senderId("SYSTEM")
-                    .senderName("System")
-                    .content(joinGroup.username() + " joined the group")
-                    .type(ChatMessage.MessageType.SYSTEM)
-                    .chatType(ChatMessage.ChatType.GROUP)
-                    .groupId(joinGroup.groupId())
-                    .build();
-
-            // Send system message to Kafka
-            kafkaProducerService.sendChatMessage(systemMessage);
-
-        } catch (Exception e) {
-            log.error("Error joining group", e);
-        }
-    }
-
-    /**
-     * Handle leave group
-     */
-    @MessageMapping("/chat.leaveGroup")
-    public void leaveGroup(@Payload LeaveGroupMessage leaveGroup, SimpMessageHeaderAccessor headerAccessor) {
-        try {
-            String userId = getUserIdFromSession(headerAccessor);
-            if (userId == null) {
-                return;
-            }
-
-            // Create system message for user leaving
-            ChatMessage systemMessage = ChatMessage.builder()
-                    .senderId("SYSTEM")
-                    .senderName("System")
-                    .content(leaveGroup.username() + " left the group")
-                    .type(ChatMessage.MessageType.SYSTEM)
-                    .chatType(ChatMessage.ChatType.GROUP)
-                    .groupId(leaveGroup.groupId())
-                    .build();
-
-            // Send system message to Kafka
-            kafkaProducerService.sendChatMessage(systemMessage);
-
-        } catch (Exception e) {
-            log.error("Error leaving group", e);
-        }
-    }
-
-    /**
-     * Get user ID from session or Principal
-     */
-    private String getUserIdFromSession(SimpMessageHeaderAccessor headerAccessor) {
-        // Try to get from session attributes first
-        Object userId = headerAccessor.getSessionAttributes().get("userId");
-        if (userId != null) {
-            return userId.toString();
-        }
-
-        // Try to get from Principal
-        Principal principal = headerAccessor.getUser();
-        if (principal != null) {
-            return principal.getName();
-        }
-
-        // Fallback: extract from session ID (for demo purposes)
-        String sessionId = headerAccessor.getSessionId();
-        return sessionId != null ? "user_" + sessionId.substring(0, 8) : null;
-    }
-
-    // Message DTOs
-    public record TypingMessage(String chatId, String chatType, boolean isTyping) {}
-    public record ReadReceiptMessage(String messageId, String chatId, String chatType) {}
-    public record UserStatusMessage(String username, String status, long timestamp) {}
-    public record JoinGroupMessage(String groupId, String username) {}
-    public record LeaveGroupMessage(String groupId, String username) {}
 }

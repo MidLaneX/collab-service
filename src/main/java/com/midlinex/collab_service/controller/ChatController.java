@@ -1,7 +1,6 @@
 package com.midlinex.collab_service.controller;
 
-import java.util.List;
-import java.util.Optional;
+import java.util.UUID;
 
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -17,8 +16,9 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-import com.midlinex.collab_service.model.ChatMessage;
-import com.midlinex.collab_service.service.MessageService;
+import com.midlinex.collab_service.dto.ChatMessageDTO;
+import com.midlinex.collab_service.service.GroupMessageService;
+import com.midlinex.collab_service.service.PrivateMessageService;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -30,24 +30,27 @@ import lombok.extern.slf4j.Slf4j;
 @CrossOrigin(origins = "*") // Configure appropriately for production
 public class ChatController {
 
-    private final MessageService messageService;
+    private final PrivateMessageService privateMessageService;
+    private final GroupMessageService groupMessageService;
 
     /**
      * Get private messages between two users
      */
     @GetMapping("/private/{userId1}/{userId2}")
-    public ResponseEntity<Page<ChatMessage>> getPrivateMessages(
-            @PathVariable String userId1,
-            @PathVariable String userId2,
+    public ResponseEntity<Page<ChatMessageDTO>> getPrivateMessages(
+            @PathVariable UUID userId1,
+            @PathVariable UUID userId2,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size
     ) {
         try {
+     
             Pageable pageable = PageRequest.of(page, size);
-            Page<ChatMessage> messages = messageService.getPrivateMessages(userId1, userId2, pageable);
+            Page<ChatMessageDTO> messages = privateMessageService.getPrivateMessages(userId1, userId2, pageable);
+     
             return ResponseEntity.ok(messages);
         } catch (Exception e) {
-            log.error("Error getting private messages", e);
+            log.error("Error getting private messages between {} and {}", userId1, userId2, e);
             return ResponseEntity.internalServerError().build();
         }
     }
@@ -56,115 +59,104 @@ public class ChatController {
      * Get group messages
      */
     @GetMapping("/group/{groupId}")
-    public ResponseEntity<Page<ChatMessage>> getGroupMessages(
-            @PathVariable String groupId,
+    public ResponseEntity<Page<ChatMessageDTO>> getGroupMessages(
+            @PathVariable UUID groupId,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size
     ) {
         try {
+            log.info("Getting group messages for group {} (page: {}, size: {})", groupId, page, size);
+            
             Pageable pageable = PageRequest.of(page, size);
-            Page<ChatMessage> messages = messageService.getGroupMessages(groupId, pageable);
+            Page<ChatMessageDTO> messages = groupMessageService.getGroupMessages(groupId, pageable);
+            
             return ResponseEntity.ok(messages);
         } catch (Exception e) {
-            log.error("Error getting group messages", e);
+            log.error("Error getting group messages for group {}", groupId, e);
             return ResponseEntity.internalServerError().build();
         }
     }
 
     /**
-     * Get message by ID
+     * Mark private message as read
      */
-    @GetMapping("/message/{messageId}")
-    public ResponseEntity<ChatMessage> getMessage(@PathVariable String messageId) {
+    @PutMapping("/private/message/{messageId}/read")
+    public ResponseEntity<Void> markPrivateMessageAsRead(@PathVariable UUID messageId) {
         try {
-            Optional<ChatMessage> message = messageService.getMessageById(messageId);
-            return message.map(ResponseEntity::ok)
-                         .orElse(ResponseEntity.notFound().build());
-        } catch (Exception e) {
-            log.error("Error getting message", e);
-            return ResponseEntity.internalServerError().build();
-        }
-    }
-
-    /**
-     * Mark message as read
-     */
-    @PutMapping("/message/{messageId}/read")
-    public ResponseEntity<Void> markAsRead(@PathVariable String messageId) {
-        try {
-            messageService.markAsRead(messageId);
+            privateMessageService.markAsRead(messageId);
             return ResponseEntity.ok().build();
         } catch (Exception e) {
-            log.error("Error marking message as read", e);
+            log.error("Error marking private message as read", e);
             return ResponseEntity.internalServerError().build();
         }
     }
 
     /**
-     * Edit message
+     * Edit private message
      */
-    @PutMapping("/message/{messageId}")
-    public ResponseEntity<ChatMessage> editMessage(
-            @PathVariable String messageId,
+    @PutMapping("/private/message/{messageId}")
+    public ResponseEntity<ChatMessageDTO> editPrivateMessage(
+            @PathVariable UUID messageId,
             @RequestBody EditMessageRequest request
     ) {
         try {
-            ChatMessage editedMessage = messageService.editMessage(
-                    messageId, request.content(), request.userId());
+            ChatMessageDTO editedMessage = privateMessageService.editMessage(
+                    messageId, request.content(), UUID.fromString(request.userId()));
             return ResponseEntity.ok(editedMessage);
         } catch (Exception e) {
-            log.error("Error editing message", e);
+            log.error("Error editing private message", e);
             return ResponseEntity.internalServerError().build();
         }
     }
 
     /**
-     * Delete message
+     * Delete private message
      */
-    @DeleteMapping("/message/{messageId}")
-    public ResponseEntity<Void> deleteMessage(
-            @PathVariable String messageId,
-            @RequestParam String userId
+    @DeleteMapping("/private/message/{messageId}")
+    public ResponseEntity<Void> deletePrivateMessage(
+            @PathVariable UUID messageId,
+            @RequestParam UUID userId
     ) {
         try {
-            messageService.deleteMessage(messageId, userId);
+            privateMessageService.deleteMessage(messageId, userId);
             return ResponseEntity.ok().build();
         } catch (Exception e) {
-            log.error("Error deleting message", e);
+            log.error("Error deleting private message", e);
             return ResponseEntity.internalServerError().build();
         }
     }
 
     /**
-     * Get unread message count
+     * Edit group message
      */
-    @GetMapping("/unread/count/{userId}")
-    public ResponseEntity<Long> getUnreadCount(
-            @PathVariable String userId,
-            @RequestParam(required = false) List<String> groupIds
+    @PutMapping("/group/message/{messageId}")
+    public ResponseEntity<ChatMessageDTO> editGroupMessage(
+            @PathVariable UUID messageId,
+            @RequestBody EditMessageRequest request
     ) {
         try {
-            Long count = messageService.getUnreadMessageCount(userId, groupIds);
-            return ResponseEntity.ok(count);
+            ChatMessageDTO editedMessage = groupMessageService.editMessage(
+                    messageId, request.content(), UUID.fromString(request.userId()));
+            return ResponseEntity.ok(editedMessage);
         } catch (Exception e) {
-            log.error("Error getting unread count", e);
+            log.error("Error editing group message", e);
             return ResponseEntity.internalServerError().build();
         }
     }
 
     /**
-     * Get unread messages
+     * Delete group message
      */
-    @GetMapping("/unread/{userId}")
-    public ResponseEntity<List<ChatMessage>> getUnreadMessages(
-            @PathVariable String userId,
-            @RequestParam(required = false) List<String> groupIds
+    @DeleteMapping("/group/message/{messageId}")
+    public ResponseEntity<Void> deleteGroupMessage(
+            @PathVariable UUID messageId,
+            @RequestParam UUID userId
     ) {
         try {
-            List<ChatMessage> messages = messageService.getUnreadMessages(userId, groupIds);
-            return ResponseEntity.ok(messages);
+            groupMessageService.deleteMessage(messageId, userId);
+            return ResponseEntity.ok().build();
         } catch (Exception e) {
-            log.error("Error getting unread messages", e);
+            log.error("Error deleting group message", e);
             return ResponseEntity.internalServerError().build();
         }
     }

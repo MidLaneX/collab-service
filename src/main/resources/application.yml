@@ -3,9 +3,9 @@ spring:
     name: collab-service
   
   datasource:
-    url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:collab}
-    username: ${DB_USERNAME}
-    password: ${DB_PASSWORD}
+    url: jdbc:postgresql://${COLLAB_DB_HOST:localhost}:${COLLAB_DB_PORT:5432}/${COLLAB_DB_NAME:collab_service_db}
+    username: ${COLLAB_DB_USERNAME:postgres}
+    password: ${COLLAB_DB_PASSWORD:postgres}
     driver-class-name: org.postgresql.Driver
   
   jpa:
@@ -20,22 +20,6 @@ spring:
   flyway:
     locations: classpath:db/migration
     baseline-on-migrate: true
-  
-  kafka:
-    bootstrap-servers: ${KAFKA_SERVERS:localhost:9092}
-    producer:
-      key-serializer: org.apache.kafka.common.serialization.StringSerializer
-      value-serializer: org.springframework.kafka.support.serializer.JsonSerializer
-      properties:
-        spring.json.add.type.headers: false
-    consumer:
-      group-id: collab-service-group
-      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
-      value-deserializer: org.springframework.kafka.support.serializer.JsonDeserializer
-      properties:
-        spring.json.trusted.packages: "*"
-        spring.json.use.type.headers: false
-        spring.json.value.default.type: com.midlinex.collab_service.model.ChatMessage
 
 # Cloudflare R2 Configuration
 cloudflare:
@@ -45,12 +29,6 @@ cloudflare:
     secret-key: ${R2_SECRET_KEY}
     bucket-name: ${R2_BUCKET_NAME:collab-files}
     region: ${R2_REGION:auto}
-
-# Kafka Topics
-kafka:
-  topics:
-    chat-messages: chat-messages
-    file-uploads: file-uploads
 
 # File Upload Configuration
 file:
@@ -64,20 +42,27 @@ security:
     key-size: 256
     
 server:
-  port: 9000
-
-# Actuator Configuration
+  port: ${COLLAB_SERVICE_PORT:8090}
+# Enhanced Actuator Configuration
 management:
   endpoints:
     web:
       exposure:
-        include: health,info,metrics
+        include: health,info,metrics,loggers,env
   endpoint:
     health:
       show-details: when-authorized
+      probes:
+        enabled: true
+  metrics:
+    export:
+      simple:
+        enabled: true
+  health:
+    defaults:
+      enabled: true
 
 logging:
   level:
     com.midlinex.collab_service: DEBUG
-    org.springframework.kafka: INFO
     org.springframework.web.socket: DEBUG
