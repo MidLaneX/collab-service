@@ -41,12 +41,12 @@ RUN addgroup -S appgroup && adduser -S appuser -G appgroup
 RUN chown -R appuser:appgroup /app
 USER appuser
 
-# Expose port
+# Expose port (default 8090, Cloud Run will override with PORT=8080)
 EXPOSE 8090
 
-# Health check
+# Health check - use PORT environment variable with fallback to 8090
 HEALTHCHECK --interval=30s --timeout=3s --start-period=5s --retries=3 \
-  CMD curl -f http://localhost:8090/actuator/health || exit 1
+  CMD curl -f http://localhost:${PORT:-8090}/actuator/health || exit 1
 
 # Run the application
 ENTRYPOINT ["java", "-jar", "app.jar"]

@@ -42,7 +42,7 @@ security:
     key-size: 256
     
 server:
-  port: ${COLLAB_SERVICE_PORT:8090}
+  port: ${PORT:${COLLAB_SERVICE_PORT:8090}}
 # Enhanced Actuator Configuration
 management:
   endpoints:

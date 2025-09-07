@@ -3,6 +3,7 @@
 *.DS_Store
 # Package Files
 *.jar
+deploy.sh
 *.war
 *.nar
 *.ear
