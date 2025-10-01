@@ -29,6 +29,7 @@ cloudflare:
     secret-key: ${R2_SECRET_KEY}
     bucket-name: ${R2_BUCKET_NAME:collab-files}
     region: ${R2_REGION:auto}
+    public-url: ${R2_PUBLIC_URL}
 
 # File Upload Configuration
 file:

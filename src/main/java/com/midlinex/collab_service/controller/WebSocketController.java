@@ -1,6 +1,7 @@
 package com.midlinex.collab_service.controller;
 
 import java.time.Instant;
+import java.util.Optional;
 import java.util.UUID;
 
 import org.springframework.messaging.handler.annotation.MessageMapping;
@@ -8,10 +9,13 @@ import org.springframework.messaging.handler.annotation.Payload;
 import org.springframework.messaging.simp.SimpMessageHeaderAccessor;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.stereotype.Controller;
+import org.springframework.transaction.annotation.Transactional;
 
 import com.midlinex.collab_service.dto.ChatMessageDTO;
+import com.midlinex.collab_service.dto.FileMetadataDTO;
 import com.midlinex.collab_service.service.GroupMessageService;
 import com.midlinex.collab_service.service.PrivateMessageService;
+import com.midlinex.collab_service.service.FileService;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -24,6 +28,7 @@ public class WebSocketController {
     private final SimpMessagingTemplate messagingTemplate;
     private final PrivateMessageService privateMessageService;
     private final GroupMessageService groupMessageService;
+    private final FileService fileService;
 
     @MessageMapping("/chat.connect")
     public void handleConnect(@Payload ConnectRequest request, SimpMessageHeaderAccessor headerAccessor) {
@@ -67,6 +72,7 @@ public class WebSocketController {
     }
 
     @MessageMapping("/chat.sendMessage")
+    @Transactional
     public void handleMessage(@Payload ChatMessageRequest request, SimpMessageHeaderAccessor headerAccessor) {
         try {
             log.info("Received message: {}", request);
@@ -88,13 +94,37 @@ public class WebSocketController {
                 log.info("Sending private message from {} to {}: {}", senderId, recipientId, request.content());
                 
                 // Create ChatMessageDTO for the service
-                ChatMessageDTO messageDto = ChatMessageDTO.builder()
+                ChatMessageDTO.ChatMessageDTOBuilder messageDtoBuilder = ChatMessageDTO.builder()
                     .senderId(senderId)
                     .recipientId(recipientId)
                     .content(request.content())
                     .type(ChatMessageDTO.MessageType.valueOf(request.type() != null ? request.type() : "TEXT"))
-                    .chatType(ChatMessageDTO.ChatType.PRIVATE)
-                    .build();
+                    .chatType(ChatMessageDTO.ChatType.PRIVATE);
+                
+                // Add file information if fileId is provided
+                if (request.fileId() != null && !request.fileId().trim().isEmpty()) {
+                    try {
+                        UUID fileId = UUID.fromString(request.fileId());
+                        Optional<FileMetadataDTO> fileMetadataOpt = fileService.getFileMetadataForMessage(fileId, senderId);
+                        
+                        if (fileMetadataOpt.isPresent()) {
+                            FileMetadataDTO fileMetadata = fileMetadataOpt.get();
+                            messageDtoBuilder
+                                .fileUrl(fileMetadata.getFileUrl())
+                                .fileName(fileMetadata.getOriginalFilename())
+                                .fileSize(fileMetadata.getFileSize())
+                                .fileType(fileMetadata.getContentType());
+                            
+                            log.info("Added file metadata to message: fileId={}, filename={}", fileId, fileMetadata.getOriginalFilename());
+                        } else {
+                            log.warn("File metadata not found for fileId: {}", fileId);
+                        }
+                    } catch (Exception e) {
+                        log.warn("Failed to get file metadata for fileId {}: {}", request.fileId(), e.getMessage());
+                    }
+                }
+                
+                ChatMessageDTO messageDto = messageDtoBuilder.build();
                 
                 // Save message to database
                 ChatMessageDTO savedMessage = privateMessageService.savePrivateMessage(messageDto);
@@ -124,13 +154,37 @@ public class WebSocketController {
                 log.info("Sending group message from {} to group {}: {}", senderId, groupId, request.content());
                 
                 // Create ChatMessageDTO for the service
-                ChatMessageDTO messageDto = ChatMessageDTO.builder()
+                ChatMessageDTO.ChatMessageDTOBuilder messageDtoBuilder = ChatMessageDTO.builder()
                     .senderId(senderId)
                     .groupId(groupId)
                     .content(request.content())
                     .type(ChatMessageDTO.MessageType.valueOf(request.type() != null ? request.type() : "TEXT"))
-                    .chatType(ChatMessageDTO.ChatType.GROUP)
-                    .build();
+                    .chatType(ChatMessageDTO.ChatType.GROUP);
+                
+                // Add file information if fileId is provided
+                if (request.fileId() != null && !request.fileId().trim().isEmpty()) {
+                    try {
+                        UUID fileId = UUID.fromString(request.fileId());
+                        Optional<FileMetadataDTO> fileMetadataOpt = fileService.getFileMetadataForMessage(fileId, senderId);
+                        
+                        if (fileMetadataOpt.isPresent()) {
+                            FileMetadataDTO fileMetadata = fileMetadataOpt.get();
+                            messageDtoBuilder
+                                .fileUrl(fileMetadata.getFileUrl())
+                                .fileName(fileMetadata.getOriginalFilename())
+                                .fileSize(fileMetadata.getFileSize())
+                                .fileType(fileMetadata.getContentType());
+                            
+                            log.info("Added file metadata to group message: fileId={}, filename={}", fileId, fileMetadata.getOriginalFilename());
+                        } else {
+                            log.warn("File metadata not found for fileId: {}", fileId);
+                        }
+                    } catch (Exception e) {
+                        log.warn("Failed to get file metadata for fileId {}: {}", request.fileId(), e.getMessage());
+                    }
+                }
+                
+                ChatMessageDTO messageDto = messageDtoBuilder.build();
                 
                 // Save message to database
                 ChatMessageDTO savedMessage = groupMessageService.saveGroupMessage(messageDto);
@@ -162,7 +216,8 @@ public class WebSocketController {
         String chatId,
         String groupId,
         String chatType,
-        String type
+        String type,
+        String fileId
     ) {}
     // User status update payload and event
     public record StatusRequest(String userId, String status) {}

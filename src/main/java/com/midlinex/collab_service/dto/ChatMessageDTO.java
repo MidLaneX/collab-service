@@ -39,6 +39,7 @@ public class ChatMessageDTO {
     private String fileName;
     private Long fileSize;
     private String fileType;
+    private UUID fileId;
     
     // Encryption
     private UUID encryptionKeyId;

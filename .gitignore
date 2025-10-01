@@ -126,6 +126,7 @@ $RECYCLE.BIN/
 *.msp
 *.lnk
 .env
+*.env
 
 ### Linux ###
 *~

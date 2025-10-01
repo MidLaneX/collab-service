@@ -1,6 +1,7 @@
 package com.midlinex.collab_service.service;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -13,8 +14,10 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.midlinex.collab_service.dto.ChatMessageDTO;
 import com.midlinex.collab_service.model.EncryptionKey;
+import com.midlinex.collab_service.model.FileMetadatum;
 import com.midlinex.collab_service.model.PrivateChatMessage;
 import com.midlinex.collab_service.model.User;
+import com.midlinex.collab_service.repository.FileMetadataRepository;
 import com.midlinex.collab_service.repository.PrivateChatMessageRepository;
 import com.midlinex.collab_service.repository.UserRepository;
 
@@ -30,6 +33,7 @@ public class PrivateMessageService {
     private final UserRepository userRepository;
     private final KeyManagementService keyManagementService;
     private final EncryptionService encryptionService;
+    private final FileMetadataRepository fileMetadataRepository;
 
     /**
      * Save a private message with encryption
@@ -73,6 +77,11 @@ public class PrivateMessageService {
             message.setIsEdited(false);
 
             PrivateChatMessage savedMessage = privateMessageRepository.save(message);
+
+            // Link file to message if file information is provided
+            if (messageDto.getFileUrl() != null && !messageDto.getFileUrl().trim().isEmpty()) {
+                linkFileToMessage(savedMessage, messageDto);
+            }
 
             // Convert back to DTO
             return convertToDTO(savedMessage, messageDto.getContent()); // Pass original content for response
@@ -274,7 +283,7 @@ public class PrivateMessageService {
      * Convert entity to DTO
      */
     private ChatMessageDTO convertToDTO(PrivateChatMessage message, String content) {
-        return ChatMessageDTO.builder()
+        ChatMessageDTO.ChatMessageDTOBuilder builder = ChatMessageDTO.builder()
                 .id(message.getId())
                 .senderId(message.getSender().getId())
                 .recipientId(message.getRecipient().getId())
@@ -288,8 +297,21 @@ public class PrivateMessageService {
                 .readAt(message.getReadAt())
                 .isEdited(message.getIsEdited())
                 .editedAt(message.getEditedAt())
-                .chatId(generateChatId(message.getSender().getId(), message.getRecipient().getId()))
-                .build();
+                .chatId(generateChatId(message.getSender().getId(), message.getRecipient().getId()));
+
+        // Add file information if message has linked files
+        List<FileMetadatum> linkedFiles = fileMetadataRepository.findByPrivateMessageId(message.getId());
+        if (!linkedFiles.isEmpty()) {
+            FileMetadatum file = linkedFiles.get(0); // Take the first file for now
+            builder
+                .fileUrl(file.getFileUrl())
+                .fileName(file.getOriginalFilename())
+                .fileSize(file.getFileSize())
+                .fileType(file.getContentType())
+                .fileId(file.getId());
+        }
+
+        return builder.build();
     }
 
     /**
@@ -297,5 +319,27 @@ public class PrivateMessageService {
      */
     private String generateChatId(UUID userId1, UUID userId2) {
         return userId1.compareTo(userId2) < 0 ? userId1 + ":" + userId2 : userId2 + ":" + userId1;
+    }
+
+    /**
+     * Link a file to a private message by finding the file by URL and updating its message reference
+     */
+    private void linkFileToMessage(PrivateChatMessage message, ChatMessageDTO messageDto) {
+        try {
+            // Find file by URL and uploaded by sender
+            Optional<FileMetadatum> fileOpt = fileMetadataRepository.findByFileUrlAndUploadedBy_Id(
+                messageDto.getFileUrl(), message.getSender().getId());
+            
+            if (fileOpt.isPresent()) {
+                FileMetadatum file = fileOpt.get();
+                file.setPrivateMessage(message);
+                fileMetadataRepository.save(file);
+                log.info("Linked file {} to private message {}", file.getId(), message.getId());
+            } else {
+                log.warn("File not found for URL: {} and sender: {}", messageDto.getFileUrl(), message.getSender().getId());
+            }
+        } catch (Exception e) {
+            log.error("Failed to link file to message: {}", e.getMessage(), e);
+        }
     }
 }

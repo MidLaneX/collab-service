@@ -1,6 +1,7 @@
 package com.midlinex.collab_service.service;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -13,9 +14,11 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.midlinex.collab_service.dto.ChatMessageDTO;
 import com.midlinex.collab_service.model.EncryptionKey;
+import com.midlinex.collab_service.model.FileMetadatum;
 import com.midlinex.collab_service.model.Group;
 import com.midlinex.collab_service.model.GroupChatMessage;
 import com.midlinex.collab_service.model.User;
+import com.midlinex.collab_service.repository.FileMetadataRepository;
 import com.midlinex.collab_service.repository.GroupChatMessageRepository;
 import com.midlinex.collab_service.repository.GroupRepository;
 import com.midlinex.collab_service.repository.UserRepository;
@@ -33,6 +36,7 @@ public class GroupMessageService {
     private final GroupRepository groupRepository;
     private final KeyManagementService keyManagementService;
     private final EncryptionService encryptionService;
+    private final FileMetadataRepository fileMetadataRepository;
 
 
     /**
@@ -75,6 +79,11 @@ public class GroupMessageService {
             message.setIsEdited(false);
 
             GroupChatMessage savedMessage = groupMessageRepository.save(message);
+
+            // Link file to message if file information is provided
+            if (messageDto.getFileUrl() != null && !messageDto.getFileUrl().trim().isEmpty()) {
+                linkFileToMessage(savedMessage, messageDto);
+            }
 
             // Convert back to DTO
             return convertToDTO(savedMessage, messageDto.getContent()); // Pass original content for response
@@ -269,7 +278,7 @@ public class GroupMessageService {
      * Convert entity to DTO
      */
     private ChatMessageDTO convertToDTO(GroupChatMessage message, String content) {
-        return ChatMessageDTO.builder()
+        ChatMessageDTO.ChatMessageDTOBuilder builder = ChatMessageDTO.builder()
                 .id(message.getId())
                 .senderId(message.getSender().getId())
                 .groupId(message.getGroup().getId())
@@ -281,7 +290,42 @@ public class GroupMessageService {
                 .createdAt(message.getCreatedAt())
                 .isEdited(message.getIsEdited())
                 .editedAt(message.getEditedAt())
-                .chatId(message.getGroup().getId().toString())
-                .build();
+                .chatId(message.getGroup().getId().toString());
+
+        // Add file information if message has linked files
+        List<FileMetadatum> linkedFiles = fileMetadataRepository.findByGroupMessageId(message.getId());
+        if (!linkedFiles.isEmpty()) {
+            FileMetadatum file = linkedFiles.get(0); // Take the first file for now
+            builder
+                .fileUrl(file.getFileUrl())
+                .fileName(file.getOriginalFilename())
+                .fileSize(file.getFileSize())
+                .fileType(file.getContentType())
+                .fileId(file.getId());
+        }
+
+        return builder.build();
+    }
+
+    /**
+     * Link a file to a group message by finding the file by URL and updating its message reference
+     */
+    private void linkFileToMessage(GroupChatMessage message, ChatMessageDTO messageDto) {
+        try {
+            // Find file by URL and uploaded by sender
+            Optional<FileMetadatum> fileOpt = fileMetadataRepository.findByFileUrlAndUploadedBy_Id(
+                messageDto.getFileUrl(), message.getSender().getId());
+            
+            if (fileOpt.isPresent()) {
+                FileMetadatum file = fileOpt.get();
+                file.setGroupMessage(message);
+                fileMetadataRepository.save(file);
+                log.info("Linked file {} to group message {}", file.getId(), message.getId());
+            } else {
+                log.warn("File not found for URL: {} and sender: {}", messageDto.getFileUrl(), message.getSender().getId());
+            }
+        } catch (Exception e) {
+            log.error("Failed to link file to group message: {}", e.getMessage(), e);
+        }
     }
 }
