@@ -125,6 +125,7 @@ $RECYCLE.BIN/
 *.msm
 *.msp
 *.lnk
+.env
 
 ### Linux ###
 *~
@@ -134,9 +135,14 @@ $RECYCLE.BIN/
 .nfs*
 
 ### Environment Variables ###
-.env
-.env.*
-!.env.example
+# This section is replaced by the more specific rules below
+# See "Environment Variables - CRITICAL" section
+
+### Deployment Scripts (Contains sensitive credentials) ###
+gcc
+deploy.sh
+*.deploy.sh
+deploy-*.sh
 
 ### Application Configuration ###
 application-local.yml
@@ -158,7 +164,7 @@ application-*.properties
 logs/
 *.log
 
-### Security and Secrets ###
+### Security and Secrets - CRITICAL ###
 *.key
 *.pem
 *.p12
@@ -166,6 +172,21 @@ logs/
 keystore.*
 truststore.*
 secrets.properties
+gcc
+gcc.*
+deploy-*.sh
+deploy.sh
+
+### Environment Variables - CRITICAL ###
+# Protect environment files with credentials
+.env.local
+.env.production
+.env.dev.local
+.env.prod.local
+
+# Allow safe template files
+!.env
+!.env.example
 
 ### Test Coverage ###
 *.exec
