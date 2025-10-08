@@ -9,6 +9,7 @@
 *.zip
 *.tar.gz
 *.rar
+deploy.sh
 
 # Log files
 *.log
