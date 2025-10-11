@@ -1,10 +1,12 @@
 package com.midlinex.collab_service.service;
 
 import com.midlinex.collab_service.dto.*;
+import com.midlinex.collab_service.model.EncryptionKey;
 import com.midlinex.collab_service.model.Group;
 import com.midlinex.collab_service.model.GroupMember;
 import com.midlinex.collab_service.model.GroupMemberId;
 import com.midlinex.collab_service.model.User;
+import com.midlinex.collab_service.repository.EncryptionKeyRepository;
 import com.midlinex.collab_service.repository.GroupMemberRepository;
 import com.midlinex.collab_service.repository.GroupRepository;
 import com.midlinex.collab_service.repository.UserRepository;
@@ -13,7 +15,9 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.stereotype.Service;
 
+import java.security.SecureRandom;
 import java.time.Instant;
+import java.util.Base64;
 import java.util.Optional;
 
 @Service
@@ -24,6 +28,7 @@ public class KafkaEventListenerService {
     private final UserRepository userRepository;
     private final GroupRepository groupRepository;
     private final GroupMemberRepository groupMemberRepository;
+    private final EncryptionKeyRepository encryptionKeyRepository;
 
     /**
      * Listen for user registration events from user-service
@@ -78,6 +83,10 @@ public class KafkaEventListenerService {
             User savedUser = userRepository.save(user);
             log.info("✅ Successfully created user in collab service: id={}, userId={}, email={}", 
                     savedUser.getId(), savedUser.getUserId(), savedUser.getEmail());
+            
+            // Setup encryption for user (optional - for future private chats)
+            createEncryptionKeyForUser(savedUser);
+            
             log.info("=== KAFKA EVENT PROCESSED ===");
 
         } catch (org.springframework.dao.DataIntegrityViolationException e) {
@@ -159,10 +168,13 @@ public class KafkaEventListenerService {
             log.info("✅ Successfully created group in collab service: id={}, groupId={}, name={}", 
                     savedGroup.getId(), savedGroup.getGroupId(), savedGroup.getName());
 
+            // Create encryption key for the group
+            log.info("🔐 Creating encryption key for group...");
+            createEncryptionKeyForGroup(savedGroup, creator);
+
             // Add the creator as an admin member
             log.info("👤 Adding creator as admin member to group...");
             addMemberToGroup(savedGroup, creator, "admin");
-            log.info("✅ Team created event processed successfully for teamId={}", event.getTeamId());
             log.info("✅ Team created event processed successfully for teamId={}", event.getTeamId());
 
         } catch (org.springframework.dao.DataIntegrityViolationException e) {
@@ -330,6 +342,7 @@ public class KafkaEventListenerService {
 
     /**
      * Helper method to add a member to a group
+     * Converts role to lowercase to match database constraint
      */
     private void addMemberToGroup(Group group, User member, String role) {
         GroupMember groupMember = new GroupMember();
@@ -340,11 +353,75 @@ public class KafkaEventListenerService {
         groupMember.setId(groupMemberId);
         groupMember.setGroup(group);
         groupMember.setUser(member);
-        groupMember.setRole(role != null ? role : "member");
+        
+        // Convert role to lowercase to match database constraint CHECK (role IN ('member', 'admin'))
+        // Handles: ADMIN/Admin -> admin, MEMBER/Member -> member, OWNER -> admin
+        String normalizedRole = role != null ? role.toLowerCase() : "member";
+        // Map OWNER role to admin (OWNER is a user-service concept, admin is our DB concept)
+        if ("owner".equals(normalizedRole)) {
+            normalizedRole = "admin";
+        }
+        groupMember.setRole(normalizedRole);
         groupMember.setJoinedAt(Instant.now());
 
         groupMemberRepository.save(groupMember);
         log.info("Successfully added member {} to group {} with role {}", 
                 member.getUsername(), group.getName(), groupMember.getRole());
+    }
+
+    /**
+     * Helper method to create encryption key for a group
+     */
+    private void createEncryptionKeyForGroup(Group group, User creator) {
+        try {
+            // Check if encryption key already exists for this group
+            Optional<EncryptionKey> existingKey = encryptionKeyRepository
+                    .findActiveByChatTypeAndChatId("GROUP", group.getId().toString());
+            
+            if (existingKey.isPresent()) {
+                log.info("✓ Encryption key already exists for group {}, skipping creation", group.getName());
+                return;
+            }
+
+            // Generate a random encryption key (256-bit AES key)
+            byte[] keyBytes = new byte[32]; // 256 bits
+            SecureRandom secureRandom = new SecureRandom();
+            secureRandom.nextBytes(keyBytes);
+            String keyData = Base64.getEncoder().encodeToString(keyBytes);
+
+            // Create encryption key entity
+            EncryptionKey encryptionKey = new EncryptionKey();
+            encryptionKey.setKeyData(keyData);
+            encryptionKey.setChatType("GROUP");
+            encryptionKey.setChatIdentifier(group.getId().toString());
+            encryptionKey.setCreatedBy(creator);
+            encryptionKey.setCreatedAt(Instant.now());
+            encryptionKey.setIsActive(true);
+
+            encryptionKeyRepository.save(encryptionKey);
+            log.info("🔐 Successfully created encryption key for group: {}", group.getName());
+
+        } catch (Exception e) {
+            log.error("❌ Error creating encryption key for group {}: {}", group.getName(), e.getMessage(), e);
+            // Don't throw - encryption key creation failure shouldn't block group creation
+            log.warn("⚠️ Group was created but encryption key creation failed - key can be generated later");
+        }
+    }
+
+    /**
+     * Helper method to create encryption key for a private chat (when user is registered)
+     */
+    private void createEncryptionKeyForUser(User user) {
+        try {
+            // For now, we just log that the user is registered
+            // Private chat encryption keys are typically created when two users start chatting
+            log.info("🔐 User {} registered - encryption keys for private chats will be created when needed", 
+                    user.getUsername());
+            
+            // Optionally, you could pre-generate some keys or setup key material here
+            
+        } catch (Exception e) {
+            log.error("❌ Error in encryption key setup for user {}: {}", user.getUsername(), e.getMessage(), e);
+        }
     }
 }
