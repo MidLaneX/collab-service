@@ -165,6 +165,15 @@ public class UserService {
     }
 
     /**
+     * Get user by email address
+     */
+    public UserDTO getUserByEmail(String email) {
+        return userRepository.findByEmail(email)
+                .map(this::convertToDTO)
+                .orElse(null);
+    }
+
+    /**
      * Add user to group
      */
     public void addUserToGroup(UUID userId, UUID groupId) {
