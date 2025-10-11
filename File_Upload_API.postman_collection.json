@@ -1,0 +1,176 @@
+{
+  "info": {
+    "name": "File Upload Service - Cloudflare R2",
+    "description": "API endpoints for file upload/download using Cloudflare R2 storage",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "1. Upload File",
+      "request": {
+        "method": "POST",
+        "header": [],
+        "body": {
+          "mode": "formdata",
+          "formdata": [
+            {
+              "key": "file",
+              "type": "file",
+              "src": [],
+              "description": "Select a file to upload"
+            },
+            {
+              "key": "userId",
+              "value": "a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11",
+              "type": "text",
+              "description": "UUID of the user uploading the file"
+            }
+          ]
+        },
+        "url": {
+          "raw": "http://localhost:8090/api/files/upload",
+          "protocol": "http",
+          "host": ["localhost"],
+          "port": "8090",
+          "path": ["api", "files", "upload"]
+        },
+        "description": "Upload a file to Cloudflare R2. Returns file metadata including the public URL."
+      },
+      "response": []
+    },
+    {
+      "name": "2. Get File Metadata",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "http://localhost:8090/api/files/:fileId",
+          "protocol": "http",
+          "host": ["localhost"],
+          "port": "8090",
+          "path": ["api", "files", ":fileId"],
+          "variable": [
+            {
+              "key": "fileId",
+              "value": "",
+              "description": "UUID of the file"
+            }
+          ]
+        },
+        "description": "Get metadata for a specific file by its ID."
+      },
+      "response": []
+    },
+    {
+      "name": "3. Download File",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "http://localhost:8090/api/files/download/:fileId",
+          "protocol": "http",
+          "host": ["localhost"],
+          "port": "8090",
+          "path": ["api", "files", "download", ":fileId"],
+          "variable": [
+            {
+              "key": "fileId",
+              "value": "",
+              "description": "UUID of the file to download"
+            }
+          ]
+        },
+        "description": "Download a file from Cloudflare R2. The file will be streamed with appropriate headers."
+      },
+      "response": []
+    },
+    {
+      "name": "4. Get User Files",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "http://localhost:8090/api/files/user/:userId",
+          "protocol": "http",
+          "host": ["localhost"],
+          "port": "8090",
+          "path": ["api", "files", "user", ":userId"],
+          "variable": [
+            {
+              "key": "userId",
+              "value": "a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11",
+              "description": "UUID of the user"
+            }
+          ]
+        },
+        "description": "Get all files uploaded by a specific user."
+      },
+      "response": []
+    },
+    {
+      "name": "5. Generate Presigned URL",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "http://localhost:8090/api/files/:fileId/presigned-url?expiryMinutes=60",
+          "protocol": "http",
+          "host": ["localhost"],
+          "port": "8090",
+          "path": ["api", "files", ":fileId", "presigned-url"],
+          "query": [
+            {
+              "key": "expiryMinutes",
+              "value": "60",
+              "description": "URL expiry time in minutes (default: 60)"
+            }
+          ],
+          "variable": [
+            {
+              "key": "fileId",
+              "value": "",
+              "description": "UUID of the file"
+            }
+          ]
+        },
+        "description": "Generate a temporary presigned URL for secure file access. The URL will expire after the specified minutes."
+      },
+      "response": []
+    },
+    {
+      "name": "6. Delete File",
+      "request": {
+        "method": "DELETE",
+        "header": [],
+        "url": {
+          "raw": "http://localhost:8090/api/files/:fileId",
+          "protocol": "http",
+          "host": ["localhost"],
+          "port": "8090",
+          "path": ["api", "files", ":fileId"],
+          "variable": [
+            {
+              "key": "fileId",
+              "value": "",
+              "description": "UUID of the file to delete"
+            }
+          ]
+        },
+        "description": "Delete a file from Cloudflare R2 and remove its metadata from the database."
+      },
+      "response": []
+    }
+  ],
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:8090",
+      "type": "string"
+    },
+    {
+      "key": "sampleUserId",
+      "value": "a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11",
+      "type": "string"
+    }
+  ]
+}

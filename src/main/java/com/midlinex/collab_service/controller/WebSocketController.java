@@ -85,16 +85,28 @@ public class WebSocketController {
                 // Handle private message
                 UUID recipientId = UUID.fromString(request.recipientId());
                 
-                log.info("Sending private message from {} to {}: {}", senderId, recipientId, request.content());
+                log.info("Sending private message from {} to {}: {} (type: {}, fileId: {})", 
+                        senderId, recipientId, request.content(), request.type(), request.fileId());
                 
                 // Create ChatMessageDTO for the service
-                ChatMessageDTO messageDto = ChatMessageDTO.builder()
+                ChatMessageDTO.ChatMessageDTOBuilder messageDtoBuilder = ChatMessageDTO.builder()
                     .senderId(senderId)
                     .recipientId(recipientId)
-                    .content(request.content())
+                    .content(request.content() != null ? request.content() : "")
                     .type(ChatMessageDTO.MessageType.valueOf(request.type() != null ? request.type() : "TEXT"))
-                    .chatType(ChatMessageDTO.ChatType.PRIVATE)
-                    .build();
+                    .chatType(ChatMessageDTO.ChatType.PRIVATE);
+                
+                // Add file ID if this is a file message
+                if (request.fileId() != null && !request.fileId().isEmpty()) {
+                    try {
+                        messageDtoBuilder.fileId(UUID.fromString(request.fileId()));
+                        log.info("Added file ID to message: {}", request.fileId());
+                    } catch (IllegalArgumentException e) {
+                        log.error("Invalid file ID format: {}", request.fileId(), e);
+                    }
+                }
+                
+                ChatMessageDTO messageDto = messageDtoBuilder.build();
                 
                 // Save message to database
                 ChatMessageDTO savedMessage = privateMessageService.savePrivateMessage(messageDto);
@@ -121,16 +133,28 @@ public class WebSocketController {
                 // Handle group message
                 UUID groupId = UUID.fromString(request.groupId() != null ? request.groupId() : request.chatId());
                 
-                log.info("Sending group message from {} to group {}: {}", senderId, groupId, request.content());
+                log.info("Sending group message from {} to group {}: {} (type: {}, fileId: {})", 
+                        senderId, groupId, request.content(), request.type(), request.fileId());
                 
                 // Create ChatMessageDTO for the service
-                ChatMessageDTO messageDto = ChatMessageDTO.builder()
+                ChatMessageDTO.ChatMessageDTOBuilder messageDtoBuilder = ChatMessageDTO.builder()
                     .senderId(senderId)
                     .groupId(groupId)
-                    .content(request.content())
+                    .content(request.content() != null ? request.content() : "")
                     .type(ChatMessageDTO.MessageType.valueOf(request.type() != null ? request.type() : "TEXT"))
-                    .chatType(ChatMessageDTO.ChatType.GROUP)
-                    .build();
+                    .chatType(ChatMessageDTO.ChatType.GROUP);
+                
+                // Add file ID if this is a file message
+                if (request.fileId() != null && !request.fileId().isEmpty()) {
+                    try {
+                        messageDtoBuilder.fileId(UUID.fromString(request.fileId()));
+                        log.info("Added file ID to group message: {}", request.fileId());
+                    } catch (IllegalArgumentException e) {
+                        log.error("Invalid file ID format: {}", request.fileId(), e);
+                    }
+                }
+                
+                ChatMessageDTO messageDto = messageDtoBuilder.build();
                 
                 // Save message to database
                 ChatMessageDTO savedMessage = groupMessageService.saveGroupMessage(messageDto);
@@ -162,7 +186,8 @@ public class WebSocketController {
         String chatId,
         String groupId,
         String chatType,
-        String type
+        String type,
+        String fileId
     ) {}
     // User status update payload and event
     public record StatusRequest(String userId, String status) {}

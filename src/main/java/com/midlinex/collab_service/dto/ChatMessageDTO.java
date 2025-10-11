@@ -35,6 +35,8 @@ public class ChatMessageDTO {
     private List<UUID> recipientIds;
     
     // File related fields
+    private UUID fileId; // ID of the file in file_metadata table
+    private FileAttachment fileAttachment; // Full file details for response
     private String fileUrl;
     private String fileName;
     private Long fileSize;
@@ -90,7 +92,7 @@ public class ChatMessageDTO {
         }
     }
 
-    @JsonSetter("id")
+        @JsonSetter("id")
     public void setIdFromString(Object id) {
         if (id instanceof String) {
             this.id = UUID.fromString((String) id);
@@ -100,14 +102,27 @@ public class ChatMessageDTO {
     }
 
     public enum MessageType {
-        TEXT,
-        FILE,
-        IMAGE,
-        SYSTEM
+        TEXT, FILE, IMAGE, VIDEO, AUDIO, DOCUMENT
     }
 
     public enum ChatType {
-        PRIVATE,
-        GROUP
+        PRIVATE, GROUP
+    }
+
+    @Data
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class FileAttachment {
+        private UUID fileId;
+        private String originalName;
+        private String fileName;
+        private Long fileSize;
+        private String mimeType;
+        private String fileUrl;
+        private String category; // document, image, video, etc.
+        private String icon;
+        private Instant uploadedAt;
+        private UUID uploadedBy;
     }
 }

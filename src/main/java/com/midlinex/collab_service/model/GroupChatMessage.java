@@ -60,4 +60,9 @@ public class GroupChatMessage {
     @Column(name = "edited_at")
     private Instant editedAt;
 
+    @ManyToOne(fetch = FetchType.LAZY)
+    @OnDelete(action = OnDeleteAction.SET_NULL)
+    @JoinColumn(name = "file_id")
+    private FileMetadatum file;
+
 }

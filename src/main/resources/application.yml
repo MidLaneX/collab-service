@@ -21,6 +21,14 @@ spring:
     locations: classpath:db/migration
     baseline-on-migrate: true
 
+  # Multipart File Upload Configuration
+  servlet:
+    multipart:
+      enabled: true
+      max-file-size: 50MB
+      max-request-size: 50MB
+      file-size-threshold: 2MB
+
   # Kafka Configuration
   kafka:
     bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
@@ -46,6 +54,7 @@ cloudflare:
     secret-key: ${R2_SECRET_KEY}
     bucket-name: ${R2_BUCKET_NAME:collab-files}
     region: ${R2_REGION:auto}
+    public-url: ${R2_PUBLIC_URL:https://pub-13ef0829669840098595156063e9a01e.r2.dev}
 
 # File Upload Configuration
 file:

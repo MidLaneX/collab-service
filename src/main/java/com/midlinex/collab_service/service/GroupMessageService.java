@@ -13,9 +13,11 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.midlinex.collab_service.dto.ChatMessageDTO;
 import com.midlinex.collab_service.model.EncryptionKey;
+import com.midlinex.collab_service.model.FileMetadatum;
 import com.midlinex.collab_service.model.Group;
 import com.midlinex.collab_service.model.GroupChatMessage;
 import com.midlinex.collab_service.model.User;
+import com.midlinex.collab_service.repository.FileMetadataRepository;
 import com.midlinex.collab_service.repository.GroupChatMessageRepository;
 import com.midlinex.collab_service.repository.GroupRepository;
 import com.midlinex.collab_service.repository.UserRepository;
@@ -31,6 +33,7 @@ public class GroupMessageService {
     private final GroupChatMessageRepository groupMessageRepository;
     private final UserRepository userRepository;
     private final GroupRepository groupRepository;
+    private final FileMetadataRepository fileMetadataRepository;
     private final KeyManagementService keyManagementService;
     private final EncryptionService encryptionService;
 
@@ -73,6 +76,17 @@ public class GroupMessageService {
             message.setEncryptionKey(encryptionKey);
             message.setCreatedAt(Instant.now());
             message.setIsEdited(false);
+
+            // Handle file attachment if present
+            if (messageDto.getFileId() != null) {
+                Optional<FileMetadatum> fileOpt = fileMetadataRepository.findById(messageDto.getFileId());
+                if (fileOpt.isPresent()) {
+                    message.setFile(fileOpt.get());
+                    log.info("Linked file {} to group message", messageDto.getFileId());
+                } else {
+                    log.warn("File {} not found for group message", messageDto.getFileId());
+                }
+            }
 
             GroupChatMessage savedMessage = groupMessageRepository.save(message);
 
@@ -269,7 +283,7 @@ public class GroupMessageService {
      * Convert entity to DTO
      */
     private ChatMessageDTO convertToDTO(GroupChatMessage message, String content) {
-        return ChatMessageDTO.builder()
+        ChatMessageDTO.ChatMessageDTOBuilder builder = ChatMessageDTO.builder()
                 .id(message.getId())
                 .senderId(message.getSender().getId())
                 .groupId(message.getGroup().getId())
@@ -281,7 +295,70 @@ public class GroupMessageService {
                 .createdAt(message.getCreatedAt())
                 .isEdited(message.getIsEdited())
                 .editedAt(message.getEditedAt())
-                .chatId(message.getGroup().getId().toString())
-                .build();
+                .chatId(message.getGroup().getId().toString());
+        
+        // Add file attachment info if present
+        if (message.getFile() != null) {
+            FileMetadatum file = message.getFile();
+            String category = getFileCategory(file.getContentType());
+            String icon = getFileIcon(file.getContentType());
+            
+            builder.fileId(file.getId())
+                   .fileAttachment(ChatMessageDTO.FileAttachment.builder()
+                           .fileId(file.getId())
+                           .originalName(file.getOriginalFilename())
+                           .fileName(file.getStoredFilename())
+                           .fileSize(file.getFileSize())
+                           .mimeType(file.getContentType())
+                           .fileUrl(file.getFileUrl())
+                           .category(category)
+                           .icon(icon)
+                           .uploadedAt(file.getCreatedAt())
+                           .uploadedBy(file.getUploadedBy().getId())
+                           .build());
+        }
+        
+        return builder.build();
+    }
+    
+    /**
+     * Determine file category based on MIME type
+     */
+    private String getFileCategory(String mimeType) {
+        if (mimeType == null) return "file";
+        
+        if (mimeType.startsWith("image/")) return "image";
+        if (mimeType.startsWith("video/")) return "video";
+        if (mimeType.startsWith("audio/")) return "audio";
+        if (mimeType.equals("application/pdf")) return "pdf";
+        if (mimeType.contains("word") || mimeType.contains("document")) return "document";
+        if (mimeType.contains("sheet") || mimeType.contains("excel")) return "spreadsheet";
+        if (mimeType.contains("presentation") || mimeType.contains("powerpoint")) return "presentation";
+        if (mimeType.contains("zip") || mimeType.contains("rar") || mimeType.contains("7z") || 
+            mimeType.contains("tar") || mimeType.contains("gz")) return "archive";
+        if (mimeType.startsWith("text/")) return "text";
+        
+        return "file";
+    }
+    
+    /**
+     * Get icon for file type
+     */
+    private String getFileIcon(String mimeType) {
+        String category = getFileCategory(mimeType);
+        
+        return switch (category) {
+            case "image" -> "🖼️";
+            case "video" -> "🎥";
+            case "audio" -> "🎵";
+            case "pdf" -> "📕";
+            case "document" -> "📄";
+            case "spreadsheet" -> "📊";
+            case "presentation" -> "📖";
+            case "archive" -> "🗜️";
+            case "text" -> "📝";
+            default -> "📎";
+        };
     }
 }
+

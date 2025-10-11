@@ -17,6 +17,7 @@ public class CloudflareR2Config {
     private String secretKey;
     private String bucketName;
     private String region;
+    private String publicUrl;
 
     @Bean
     public MinioClient minioClient() {
@@ -29,5 +30,9 @@ public class CloudflareR2Config {
 
     public String getBucketName() {
         return bucketName;
+    }
+
+    public String getPublicUrl() {
+        return publicUrl;
     }
 }
