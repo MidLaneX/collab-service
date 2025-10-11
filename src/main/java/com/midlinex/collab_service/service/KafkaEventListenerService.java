@@ -409,19 +409,45 @@ public class KafkaEventListenerService {
     }
 
     /**
-     * Helper method to create encryption key for a private chat (when user is registered)
+     * Helper method to create encryption key for a user (personal encryption key)
+     * This key can be used for private chat encryption and key exchange
      */
     private void createEncryptionKeyForUser(User user) {
         try {
-            // For now, we just log that the user is registered
-            // Private chat encryption keys are typically created when two users start chatting
-            log.info("🔐 User {} registered - encryption keys for private chats will be created when needed", 
-                    user.getUsername());
+            log.info("🔐 Creating personal encryption key for user: {}", user.getUsername());
             
-            // Optionally, you could pre-generate some keys or setup key material here
+            // Check if encryption key already exists for this user
+            Optional<EncryptionKey> existingKey = encryptionKeyRepository
+                    .findActiveByChatTypeAndChatId("PRIVATE", user.getId().toString());
+            
+            if (existingKey.isPresent()) {
+                log.info("✓ Personal encryption key already exists for user {}, skipping creation", user.getUsername());
+                return;
+            }
+
+            // Generate a random encryption key (256-bit AES key) for the user
+            byte[] keyBytes = new byte[32]; // 256 bits
+            SecureRandom secureRandom = new SecureRandom();
+            secureRandom.nextBytes(keyBytes);
+            String keyData = Base64.getEncoder().encodeToString(keyBytes);
+
+            // Create encryption key entity
+            // chat_identifier is the user's UUID for personal keys
+            EncryptionKey encryptionKey = new EncryptionKey();
+            encryptionKey.setKeyData(keyData);
+            encryptionKey.setChatType("PRIVATE");
+            encryptionKey.setChatIdentifier(user.getId().toString());
+            encryptionKey.setCreatedBy(user);
+            encryptionKey.setCreatedAt(Instant.now());
+            encryptionKey.setIsActive(true);
+
+            encryptionKeyRepository.save(encryptionKey);
+            log.info("🔐 Successfully created personal encryption key for user: {}", user.getUsername());
             
         } catch (Exception e) {
-            log.error("❌ Error in encryption key setup for user {}: {}", user.getUsername(), e.getMessage(), e);
+            log.error("❌ Error creating encryption key for user {}: {}", user.getUsername(), e.getMessage(), e);
+            // Don't throw - encryption key creation failure shouldn't block user registration
+            log.warn("⚠️ User was created but encryption key creation failed - key can be generated later");
         }
     }
 }
