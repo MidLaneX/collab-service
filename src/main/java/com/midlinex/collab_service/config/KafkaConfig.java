@@ -1,5 +1,6 @@
 package com.midlinex.collab_service.config;
 
+import com.midlinex.collab_service.dto.*;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.kafka.clients.consumer.ConsumerConfig;
 import org.apache.kafka.clients.producer.ProducerConfig;
@@ -53,8 +54,8 @@ public class KafkaConfig {
         return new KafkaTemplate<>(producerFactory());
     }
 
-    @Bean
-    public ConsumerFactory<String, Object> consumerFactory() {
+    // Generic consumer factory - creates specific deserializers based on target type
+    private <T> ConsumerFactory<String, T> createConsumerFactory(Class<T> targetType) {
         Map<String, Object> props = new HashMap<>();
         props.put(ConsumerConfig.BOOTSTRAP_SERVERS_CONFIG, bootstrapServers);
         props.put(ConsumerConfig.GROUP_ID_CONFIG, groupId);
@@ -65,20 +66,54 @@ public class KafkaConfig {
         props.put(JsonDeserializer.TRUSTED_PACKAGES, 
                 "com.midlane.project_management_tool_user_service.dto,com.midlinex.collab_service.dto,*");
         props.put(JsonDeserializer.USE_TYPE_INFO_HEADERS, false);
-        props.put(JsonDeserializer.VALUE_DEFAULT_TYPE, "com.midlinex.collab_service.dto.UserRegisteredEvent");
-        props.put(JsonDeserializer.TYPE_MAPPINGS, 
-                "UserRegisteredEvent:com.midlinex.collab_service.dto.UserRegisteredEvent," +
-                "TeamCreatedEvent:com.midlinex.collab_service.dto.TeamCreatedEvent," +
-                "MemberAddedToTeamEvent:com.midlinex.collab_service.dto.MemberAddedToTeamEvent," +
-                "TeamMemberRemovedEvent:com.midlinex.collab_service.dto.TeamMemberRemovedEvent," +
-                "TeamMemberAddedEvent:com.midlinex.collab_service.dto.TeamMemberAddedEvent");
-        return new DefaultKafkaConsumerFactory<>(props);
+        props.put(JsonDeserializer.VALUE_DEFAULT_TYPE, targetType.getName());
+        
+        return new DefaultKafkaConsumerFactory<>(props, new StringDeserializer(),
+                new JsonDeserializer<>(targetType, false));
     }
 
-    @Bean
-    public ConcurrentKafkaListenerContainerFactory<String, Object> kafkaListenerContainerFactory() {
-        ConcurrentKafkaListenerContainerFactory<String, Object> factory = new ConcurrentKafkaListenerContainerFactory<>();
-        factory.setConsumerFactory(consumerFactory());
+    // Listener factories for each event type
+    @Bean(name = "userRegisteredKafkaListenerContainerFactory")
+    public ConcurrentKafkaListenerContainerFactory<String, UserRegisteredEvent> userRegisteredKafkaListenerContainerFactory() {
+        ConcurrentKafkaListenerContainerFactory<String, UserRegisteredEvent> factory = 
+                new ConcurrentKafkaListenerContainerFactory<>();
+        factory.setConsumerFactory(createConsumerFactory(UserRegisteredEvent.class));
+        factory.setCommonErrorHandler(errorHandler());
+        return factory;
+    }
+
+    @Bean(name = "teamCreatedKafkaListenerContainerFactory")
+    public ConcurrentKafkaListenerContainerFactory<String, TeamCreatedEvent> teamCreatedKafkaListenerContainerFactory() {
+        ConcurrentKafkaListenerContainerFactory<String, TeamCreatedEvent> factory = 
+                new ConcurrentKafkaListenerContainerFactory<>();
+        factory.setConsumerFactory(createConsumerFactory(TeamCreatedEvent.class));
+        factory.setCommonErrorHandler(errorHandler());
+        return factory;
+    }
+
+    @Bean(name = "memberAddedToTeamKafkaListenerContainerFactory")
+    public ConcurrentKafkaListenerContainerFactory<String, MemberAddedToTeamEvent> memberAddedToTeamKafkaListenerContainerFactory() {
+        ConcurrentKafkaListenerContainerFactory<String, MemberAddedToTeamEvent> factory = 
+                new ConcurrentKafkaListenerContainerFactory<>();
+        factory.setConsumerFactory(createConsumerFactory(MemberAddedToTeamEvent.class));
+        factory.setCommonErrorHandler(errorHandler());
+        return factory;
+    }
+
+    @Bean(name = "teamMemberRemovedKafkaListenerContainerFactory")
+    public ConcurrentKafkaListenerContainerFactory<String, TeamMemberRemovedEvent> teamMemberRemovedKafkaListenerContainerFactory() {
+        ConcurrentKafkaListenerContainerFactory<String, TeamMemberRemovedEvent> factory = 
+                new ConcurrentKafkaListenerContainerFactory<>();
+        factory.setConsumerFactory(createConsumerFactory(TeamMemberRemovedEvent.class));
+        factory.setCommonErrorHandler(errorHandler());
+        return factory;
+    }
+
+    @Bean(name = "teamMemberAddedKafkaListenerContainerFactory")
+    public ConcurrentKafkaListenerContainerFactory<String, TeamMemberAddedEvent> teamMemberAddedKafkaListenerContainerFactory() {
+        ConcurrentKafkaListenerContainerFactory<String, TeamMemberAddedEvent> factory = 
+                new ConcurrentKafkaListenerContainerFactory<>();
+        factory.setConsumerFactory(createConsumerFactory(TeamMemberAddedEvent.class));
         factory.setCommonErrorHandler(errorHandler());
         return factory;
     }

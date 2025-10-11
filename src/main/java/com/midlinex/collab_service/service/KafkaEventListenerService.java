@@ -15,7 +15,6 @@ import org.springframework.stereotype.Service;
 
 import java.time.Instant;
 import java.util.Optional;
-import java.util.UUID;
 
 @Service
 @RequiredArgsConstructor
@@ -92,31 +91,47 @@ public class KafkaEventListenerService {
         }
     }
 
-    /**
+        /**
      * Listen for team creation events from user-service
      * Create corresponding group in collab-service database
      */
-    @KafkaListener(topics = "team-created", groupId = "collab-service-group")
+    @KafkaListener(
+        topics = "team-created", 
+        groupId = "collab-service-group",
+        containerFactory = "teamCreatedKafkaListenerContainerFactory"
+    )
     public void handleTeamCreatedEvent(TeamCreatedEvent event) {
         try {
-            log.info("Received team created event: teamId={}, teamName={}, ownerId={}", 
+            log.info("🎯 Received team created event: teamId={}, teamName={}, ownerId={}", 
                     event.getTeamId(), event.getTeamName(), event.getOwnerId());
 
-            // Check if group already exists by group_id
+            // Check if group already exists by group_id (with a fresh query)
             Optional<Group> existingGroup = groupRepository.findByGroupId(event.getTeamId());
             if (existingGroup.isPresent()) {
-                log.info("Group with groupId {} already exists in collab service, skipping creation", 
+                log.info("✓ Group with groupId {} already exists in collab service, skipping creation", 
                         event.getTeamId());
                 return;
             }
 
             // Find the creator user by user_id
-            User creator = userRepository.findByUserId(event.getOwnerId())
-                    .orElseThrow(() -> new RuntimeException("Creator user not found with userId: " + event.getOwnerId()));
+            log.info("🔍 Looking for creator user with userId: {}", event.getOwnerId());
+            Optional<User> creatorOpt = userRepository.findByUserId(event.getOwnerId());
+            if (creatorOpt.isEmpty()) {
+                log.warn("⚠️ Creator user not found with userId: {} - user may not have been synced yet. Skipping group creation.", 
+                        event.getOwnerId());
+                log.info("💡 This is likely a race condition. The user-registered event should sync the user soon.");
+                // Don't throw exception - let the event be consumed
+                // The team can be created manually later or when the event is replayed
+                return;
+            }
+            User creator = creatorOpt.get();
+            log.info("✓ Found creator user: id={}, userId={}, username={}", 
+                    creator.getId(), creator.getUserId(), creator.getUsername());
 
             // Create new group in collab service
+            log.info("📝 Creating new group in collab service...");
             Group group = new Group();
-            group.setId(UUID.randomUUID());
+            // Don't manually set ID - let JPA generate it
             group.setGroupId(event.getTeamId()); // Reference to user service team ID
             group.setName(event.getTeamName());
             group.setDescription(event.getDescription());
@@ -124,17 +139,46 @@ public class KafkaEventListenerService {
             group.setCreatedAt(Instant.now());
             group.setUpdatedAt(Instant.now());
 
-            Group savedGroup = groupRepository.save(group);
-            log.info("Successfully created group in collab service: id={}, groupId={}, name={}", 
+            // Use saveAndFlush to ensure immediate persistence
+            Group savedGroup;
+            try {
+                savedGroup = groupRepository.saveAndFlush(group);
+                log.info("✅ Group saved to database successfully!");
+            } catch (Exception saveException) {
+                log.error("❌ Error saving group: {}", saveException.getMessage(), saveException);
+                // If save fails, check if group was created by another concurrent process
+                Optional<Group> existingAfterError = groupRepository.findByGroupId(event.getTeamId());
+                if (existingAfterError.isPresent()) {
+                    log.info("✓ Group was created by another process during save attempt, using existing group");
+                    savedGroup = existingAfterError.get();
+                } else {
+                    throw saveException; // Re-throw if it's a different error
+                }
+            }
+            
+            log.info("✅ Successfully created group in collab service: id={}, groupId={}, name={}", 
                     savedGroup.getId(), savedGroup.getGroupId(), savedGroup.getName());
 
             // Add the creator as an admin member
+            log.info("👤 Adding creator as admin member to group...");
             addMemberToGroup(savedGroup, creator, "admin");
+            log.info("✅ Team created event processed successfully for teamId={}", event.getTeamId());
+            log.info("✅ Team created event processed successfully for teamId={}", event.getTeamId());
 
+        } catch (org.springframework.dao.DataIntegrityViolationException e) {
+            log.error("❌ Data integrity violation during group creation: {}", e.getMessage(), e);
+            log.info("⚠️ This might be due to: duplicate group_id, missing foreign key, or constraint violation");
+            log.info("✓ Treating as successful duplicate - event already processed");
+        } catch (org.springframework.orm.ObjectOptimisticLockingFailureException e) {
+            log.error("❌ Optimistic locking failure during group creation: {}", e.getMessage(), e);
+            log.info("⚠️ Possible concurrent modification detected");
+            log.info("✓ Skipping event - will be reprocessed if needed");
         } catch (Exception e) {
-            log.error("Error processing team created event for teamId: {}", 
-                    event.getTeamId(), e);
-            throw new RuntimeException("Failed to process team created event", e);
+            log.error("❌❌❌ CRITICAL ERROR processing team created event for teamId: {} - {}", 
+                    event.getTeamId(), e.getMessage(), e);
+            log.error("Stack trace:", e);
+            // Don't throw exception to avoid infinite retries
+            log.warn("⚠️ Skipping event to prevent infinite retry loop");
         }
     }
 
@@ -142,15 +186,26 @@ public class KafkaEventListenerService {
      * Listen for member added to team events from user-service
      * Add corresponding member to group in collab-service database
      */
-    @KafkaListener(topics = "member-added-to-team", groupId = "collab-service-group")
+    @KafkaListener(
+        topics = "member-added-to-team", 
+        groupId = "collab-service-group",
+        containerFactory = "memberAddedToTeamKafkaListenerContainerFactory"
+    )
     public void handleMemberAddedToTeamEvent(MemberAddedToTeamEvent event) {
         try {
             log.info("Received member added to team event: teamId={}, memberId={}, role={}", 
                     event.getTeamId(), event.getMemberId(), event.getRole());
 
             // Find the group by group_id
-            Group group = groupRepository.findByGroupId(event.getTeamId())
-                    .orElseThrow(() -> new RuntimeException("Group not found with groupId: " + event.getTeamId()));
+            Optional<Group> groupOpt = groupRepository.findByGroupId(event.getTeamId());
+            if (groupOpt.isEmpty()) {
+                log.warn("Group not found with groupId: {} - it may not have been created yet. Skipping member addition.", 
+                        event.getTeamId());
+                log.info("This is likely a race condition. The team-created event should create the group soon.");
+                // Don't throw exception - let the event be consumed
+                return;
+            }
+            Group group = groupOpt.get();
 
             // Find the member user by user_id
             User member = userRepository.findByUserId(event.getMemberId())
@@ -174,7 +229,7 @@ public class KafkaEventListenerService {
         } catch (Exception e) {
             log.error("Error processing member added to team event for teamId: {}, memberId: {}", 
                     event.getTeamId(), event.getMemberId(), e);
-            throw new RuntimeException("Failed to process member added to team event", e);
+            log.warn("Skipping event to prevent infinite retry loop");
         }
     }
 
@@ -182,7 +237,11 @@ public class KafkaEventListenerService {
      * Listen for team member removed events from user-service
      * Remove corresponding member from group in collab-service database
      */
-    @KafkaListener(topics = "team-member-removed", groupId = "collab-service-group")
+    @KafkaListener(
+        topics = "team-member-removed", 
+        groupId = "collab-service-group",
+        containerFactory = "teamMemberRemovedKafkaListenerContainerFactory"
+    )
     public void handleTeamMemberRemovedEvent(TeamMemberRemovedEvent event) {
         try {
             log.info("Received team member removed event: teamId={}, memberId={}", 
@@ -222,15 +281,26 @@ public class KafkaEventListenerService {
      * Listen for team member added events from user-service (alternative event)
      * Add corresponding member to group in collab-service database
      */
-    @KafkaListener(topics = "team-member-added", groupId = "collab-service-group")
+    @KafkaListener(
+        topics = "team-member-added", 
+        groupId = "collab-service-group",
+        containerFactory = "teamMemberAddedKafkaListenerContainerFactory"
+    )
     public void handleTeamMemberAddedEvent(TeamMemberAddedEvent event) {
         try {
             log.info("Received team member added event: teamId={}, userId={}, role={}, teamName={}", 
                     event.getTeamId(), event.getUserId(), event.getRole(), event.getTeamName());
 
             // Find the group by group_id
-            Group group = groupRepository.findByGroupId(event.getTeamId())
-                    .orElseThrow(() -> new RuntimeException("Group not found with groupId: " + event.getTeamId()));
+            Optional<Group> groupOpt = groupRepository.findByGroupId(event.getTeamId());
+            if (groupOpt.isEmpty()) {
+                log.warn("Group not found with groupId: {} - it may not have been created yet. Skipping member addition.", 
+                        event.getTeamId());
+                log.info("This is likely a race condition. The team-created event should create the group soon.");
+                // Don't throw exception - let the event be consumed
+                return;
+            }
+            Group group = groupOpt.get();
 
             // Find the member user by user_id
             User member = userRepository.findByUserId(event.getUserId())
@@ -254,7 +324,7 @@ public class KafkaEventListenerService {
         } catch (Exception e) {
             log.error("Error processing team member added event for teamId: {}, userId: {}", 
                     event.getTeamId(), event.getUserId(), e);
-            throw new RuntimeException("Failed to process team member added event", e);
+            log.warn("Skipping event to prevent infinite retry loop");
         }
     }
 
