@@ -270,6 +270,7 @@ public class UserService {
                 .email(user.getEmail())
                 .displayName(user.getUsername()) // Use username as display name since no separate field
                 .status(user.getStatus())
+                .profilePictureUrl(user.getProfilePictureUrl())
                 .createdAt(user.getCreatedAt())
                 .lastSeen(user.getLastActiveAt())
                 .isOnline("online".equals(user.getStatus()))  // Check lowercase value

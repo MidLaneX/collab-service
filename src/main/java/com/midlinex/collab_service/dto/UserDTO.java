@@ -14,6 +14,7 @@ public class UserDTO {
     private String email;
     private String displayName;
     private String status;
+    private String profilePictureUrl;
     private Instant createdAt;
     private Instant lastSeen;
     private boolean isOnline;
