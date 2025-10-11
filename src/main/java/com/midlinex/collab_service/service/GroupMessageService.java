@@ -286,6 +286,7 @@ public class GroupMessageService {
         ChatMessageDTO.ChatMessageDTOBuilder builder = ChatMessageDTO.builder()
                 .id(message.getId())
                 .senderId(message.getSender().getId())
+                .senderName(message.getSender().getUsername()) // Add sender name
                 .groupId(message.getGroup().getId())
                 .content(content)
                 .encryptedContent(message.getEncryptedContent())

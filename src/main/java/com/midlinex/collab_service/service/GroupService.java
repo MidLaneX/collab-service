@@ -10,6 +10,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.midlinex.collab_service.dto.GroupDTO;
+import com.midlinex.collab_service.dto.UserDTO;
 import com.midlinex.collab_service.model.Group;
 import com.midlinex.collab_service.model.GroupMember;
 import com.midlinex.collab_service.model.GroupMemberId;
@@ -150,7 +151,7 @@ public class GroupService {
      * Get group members
      */
     @Transactional(readOnly = true)
-    public List<String> getGroupMembers(UUID groupId) {
+    public List<UserDTO> getGroupMembers(UUID groupId) {
         // Verify group exists
         groupRepository.findById(groupId)
                 .orElseThrow(() -> new RuntimeException("Group not found"));
@@ -158,13 +159,28 @@ public class GroupService {
         // Get all members of the group
         List<GroupMember> members = groupMemberRepository.findByGroupId(groupId);
         
-        // Convert to list of usernames (you might want to return UserDTOs instead)
-        List<String> memberUsernames = members.stream()
-                .map(member -> member.getUser().getUsername())
+        // Convert to list of UserDTOs with full details
+        List<UserDTO> memberDTOs = members.stream()
+                .map(member -> convertUserToDTO(member.getUser()))
                 .collect(Collectors.toList());
                 
-        log.info("Found {} members for group {}", memberUsernames.size(), groupId);
-        return memberUsernames;
+        log.info("Found {} members for group {}", memberDTOs.size(), groupId);
+        return memberDTOs;
+    }
+    
+    /**
+     * Convert User entity to UserDTO
+     */
+    private UserDTO convertUserToDTO(User user) {
+        return UserDTO.builder()
+                .id(user.getId())
+                .username(user.getUsername())
+                .email(user.getEmail())
+                .status(user.getStatus())
+                .createdAt(user.getCreatedAt())
+                .lastSeen(user.getLastActiveAt())
+                .isOnline("online".equalsIgnoreCase(user.getStatus()))
+                .build();
     }
 
     /**

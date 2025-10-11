@@ -22,6 +22,7 @@ public class ChatMessageDTO {
 
     private UUID id;
     private UUID senderId;
+    private String senderName; // Sender's username for display
     private String content;
     private String encryptedContent;
     private MessageType type;

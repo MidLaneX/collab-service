@@ -291,6 +291,7 @@ public class PrivateMessageService {
         ChatMessageDTO.ChatMessageDTOBuilder builder = ChatMessageDTO.builder()
                 .id(message.getId())
                 .senderId(message.getSender().getId())
+                .senderName(message.getSender().getUsername()) // Add sender name
                 .recipientId(message.getRecipient().getId())
                 .content(content)
                 .encryptedContent(message.getEncryptedContent())

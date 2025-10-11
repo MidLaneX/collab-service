@@ -18,6 +18,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.midlinex.collab_service.dto.ChatMessageDTO;
 import com.midlinex.collab_service.dto.GroupDTO;
+import com.midlinex.collab_service.dto.UserDTO;
 import com.midlinex.collab_service.service.GroupMessageService;
 import com.midlinex.collab_service.service.GroupService;
 
@@ -130,9 +131,9 @@ public class GroupController {
      * Get group members
      */
     @GetMapping("/{groupId}/members")
-    public ResponseEntity<List<String>> getGroupMembers(@PathVariable UUID groupId) {
+    public ResponseEntity<List<UserDTO>> getGroupMembers(@PathVariable UUID groupId) {
         try {
-            List<String> members = groupService.getGroupMembers(groupId);
+            List<UserDTO> members = groupService.getGroupMembers(groupId);
             return ResponseEntity.ok(members);
         } catch (Exception e) {
             log.error("Error getting group members", e);
