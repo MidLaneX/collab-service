@@ -21,6 +21,23 @@ spring:
     locations: classpath:db/migration
     baseline-on-migrate: true
 
+  # Kafka Configuration
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    consumer:
+      group-id: collab-service-group
+      auto-offset-reset: earliest
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.springframework.kafka.support.serializer.JsonDeserializer
+      properties:
+        spring.json.use.type.headers: false
+        spring.json.value.default.type: com.midlinex.collab_service.dto.UserRegisteredEvent
+        spring.json.trusted.packages: "com.midlane.project_management_tool_user_service.dto,com.midlinex.collab_service.dto,*"
+        spring.json.type.mapping: "UserRegisteredEvent:com.midlinex.collab_service.dto.UserRegisteredEvent,TeamCreatedEvent:com.midlinex.collab_service.dto.TeamCreatedEvent,MemberAddedToTeamEvent:com.midlinex.collab_service.dto.MemberAddedToTeamEvent,TeamMemberRemovedEvent:com.midlinex.collab_service.dto.TeamMemberRemovedEvent,TeamMemberAddedEvent:com.midlinex.collab_service.dto.TeamMemberAddedEvent"
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.springframework.kafka.support.serializer.JsonSerializer
+
 # Cloudflare R2 Configuration
 cloudflare:
   r2:

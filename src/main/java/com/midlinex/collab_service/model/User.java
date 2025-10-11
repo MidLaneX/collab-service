@@ -38,6 +38,12 @@ public class User {
     @Column(name = "public_key", length = Integer.MAX_VALUE)
     private String publicKey;
 
+    @Column(name = "user_id")
+    private Long userId;
+
+    @Column(name = "profile_picture_url", length = Integer.MAX_VALUE)
+    private String profilePictureUrl;
+
     @Size(max = 50)
     @ColumnDefault("'offline'")
     @Column(name = "status", length = 50)

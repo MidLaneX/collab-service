@@ -17,6 +17,8 @@ public interface GroupRepository extends JpaRepository<Group, UUID> {
     
     Optional<Group> findByName(String name);
     
+    Optional<Group> findByGroupId(Long groupId);
+    
     List<Group> findByCreatedById(UUID createdById);
     
     boolean existsByName(String name);

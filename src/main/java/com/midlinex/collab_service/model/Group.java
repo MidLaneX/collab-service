@@ -27,6 +27,9 @@ public class Group {
     @Column(name = "name", nullable = false)
     private String name;
 
+    @Column(name = "group_id")
+    private Long groupId;
+
     @Column(name = "description", length = Integer.MAX_VALUE)
     private String description;
 
