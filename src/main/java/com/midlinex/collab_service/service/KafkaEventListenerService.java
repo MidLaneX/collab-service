@@ -343,8 +343,18 @@ public class KafkaEventListenerService {
     /**
      * Helper method to add a member to a group
      * Converts role to lowercase to match database constraint
+     * Checks for duplicate membership to prevent constraint violations
      */
     private void addMemberToGroup(Group group, User member, String role) {
+        // Check if member already exists in the group
+        boolean memberExists = groupMemberRepository.existsByGroupIdAndUserId(group.getId(), member.getId());
+        
+        if (memberExists) {
+            log.info("⚠️ Member {} is already in group {} - skipping duplicate addition", 
+                    member.getUsername(), group.getName());
+            return;
+        }
+        
         GroupMember groupMember = new GroupMember();
         GroupMemberId groupMemberId = new GroupMemberId();
         groupMemberId.setGroupId(group.getId());
