@@ -85,6 +85,27 @@ public class UserService {
     }
 
     /**
+     * Get UUID id by user_id (from user-service)
+     */
+    @Transactional(readOnly = true)
+    public UUID getIdByUserId(Long userId) {
+        return userRepository.findByUserId(userId)
+                .map(User::getId)
+                .orElse(null);
+    }
+
+    /**
+     * Get all users (for debugging)
+     */
+    @Transactional(readOnly = true)
+    public List<UserDTO> getAllUsers() {
+        return userRepository.findAll()
+                .stream()
+                .map(this::convertToDTO)
+                .collect(Collectors.toList());
+    }
+
+    /**
      * Update user profile
      */
     public UserDTO updateUser(UUID userId, String displayName, String email) {

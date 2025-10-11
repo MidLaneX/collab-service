@@ -69,19 +69,19 @@ public class UserController {
     }
 
     /**
-     * Get user by ID
+     * Get UUID id by user_id (from user-service)
      */
-    @GetMapping("/{userId}")
-    public ResponseEntity<UserDTO> getUser(@PathVariable UUID userId) {
+    @GetMapping("/by-user-id/{userId}")
+    public ResponseEntity<IdResponse> getIdByUserId(@PathVariable Long userId) {
         try {
-            UserDTO user = userService.getUserById(userId);
-            if (user != null) {
-                return ResponseEntity.ok(user);
+            UUID id = userService.getIdByUserId(userId);
+            if (id != null) {
+                return ResponseEntity.ok(new IdResponse(id));
             } else {
                 return ResponseEntity.notFound().build();
             }
         } catch (Exception e) {
-            log.error("Error getting user", e);
+            log.error("Error getting id by user_id", e);
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).build();
         }
     }
@@ -100,6 +100,24 @@ public class UserController {
             }
         } catch (Exception e) {
             log.error("Error getting user by username", e);
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).build();
+        }
+    }
+
+    /**
+     * Get user by ID
+     */
+    @GetMapping("/{userId:[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}}")
+    public ResponseEntity<UserDTO> getUser(@PathVariable UUID userId) {
+        try {
+            UserDTO user = userService.getUserById(userId);
+            if (user != null) {
+                return ResponseEntity.ok(user);
+            } else {
+                return ResponseEntity.notFound().build();
+            }
+        } catch (Exception e) {
+            log.error("Error getting user", e);
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).build();
         }
     }
@@ -327,9 +345,24 @@ public class UserController {
         }
     }
 
+    /**
+     * Get all users (for debugging)
+     */
+    @GetMapping("/list")
+    public ResponseEntity<List<UserDTO>> getAllUsers() {
+        try {
+            List<UserDTO> users = userService.getAllUsers();
+            return ResponseEntity.ok(users);
+        } catch (Exception e) {
+            log.error("Error getting all users", e);
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).build();
+        }
+    }
+
 
     // Request DTOs
     public record CreateUserRequest(String username, String email, String displayName) {}
     public record UpdateUserRequest(String displayName, String email) {}
     public record UserStatusRequest(String status) {}
+    public record IdResponse(UUID id) {}
 }
