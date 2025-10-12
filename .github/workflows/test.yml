@@ -8,6 +8,12 @@ on:
     branches: [ main, master ]
     types: [opened, synchronize, reopened]
 
+permissions:
+  contents: read
+  issues: write
+  pull-requests: write
+  checks: write
+
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -121,6 +127,7 @@ jobs:
     - name: Comment Test Results on PR
       uses: actions/github-script@v6
       if: github.event_name == 'pull_request' && always()
+      continue-on-error: true
       with:
         script: |
           const fs = require('fs');
@@ -180,12 +187,46 @@ jobs:
           
           comment += `\n📁 [View detailed test reports in artifacts](${context.payload.pull_request.html_url}/checks)`;
           
-          github.rest.issues.createComment({
-            issue_number: context.issue.number,
-            owner: context.repo.owner,
-            repo: context.repo.repo,
-            body: comment
-          });
+          try {
+            await github.rest.issues.createComment({
+              issue_number: context.issue.number,
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              body: comment
+            });
+          } catch (error) {
+            console.log('Failed to post comment:', error.message);
+            console.log('Test results summary:');
+            console.log(comment);
+          }
+
+    - name: Print Test Summary
+      if: always()
+      run: |
+        echo "=== TEST EXECUTION SUMMARY ==="
+        if [ -d "target/surefire-reports" ]; then
+          echo "📊 Test reports generated successfully"
+          echo "📁 Reports available in artifacts"
+          
+          # Count test results
+          TOTAL_TESTS=$(grep -r 'tests="[0-9]*"' target/surefire-reports/TEST-*.xml | sed 's/.*tests="\([0-9]*\)".*/\1/' | awk '{sum += $1} END {print sum}' || echo "0")
+          FAILED_TESTS=$(grep -r 'failures="[0-9]*"' target/surefire-reports/TEST-*.xml | sed 's/.*failures="\([0-9]*\)".*/\1/' | awk '{sum += $1} END {print sum}' || echo "0")
+          ERROR_TESTS=$(grep -r 'errors="[0-9]*"' target/surefire-reports/TEST-*.xml | sed 's/.*errors="\([0-9]*\)".*/\1/' | awk '{sum += $1} END {print sum}' || echo "0")
+          PASSED_TESTS=$((TOTAL_TESTS - FAILED_TESTS - ERROR_TESTS))
+          
+          echo "✅ Total Tests: $TOTAL_TESTS"
+          echo "✅ Passed: $PASSED_TESTS"
+          echo "❌ Failed: $((FAILED_TESTS + ERROR_TESTS))"
+          
+          if [ $((FAILED_TESTS + ERROR_TESTS)) -eq 0 ]; then
+            echo "🎉 All tests passed!"
+          else
+            echo "⚠️ Some tests failed - check the detailed reports"
+          fi
+        else
+          echo "❌ No test reports found"
+        fi
+        echo "=========================="
 
   # Separate job for test coverage (optional)
   coverage:
