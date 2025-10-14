@@ -1,6 +1,14 @@
 package com.midlinex.collab_service.controller;
 
+import java.util.HashMap;
+import java.util.Map;
+
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
 import com.midlinex.collab_service.config.CloudflareR2Config;
+
 import io.minio.BucketExistsArgs;
 import io.minio.ListObjectsArgs;
 import io.minio.MinioClient;
@@ -8,10 +16,6 @@ import io.minio.Result;
 import io.minio.messages.Item;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.web.bind.annotation.*;
-
-import java.util.HashMap;
-import java.util.Map;
 
 /**
  * R2 Diagnostics Controller
@@ -21,7 +25,6 @@ import java.util.Map;
 @RequestMapping("/api/r2/diagnostics")
 @RequiredArgsConstructor
 @Slf4j
-@CrossOrigin(origins = "*")
 public class R2DiagnosticsController {
 
     private final MinioClient minioClient;
