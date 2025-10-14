@@ -26,16 +26,16 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
     @Override
     public void registerStompEndpoints(StompEndpointRegistry registry) {
         // Register STOMP endpoint with SockJS fallback
+        // Allow all origins to pass Spring's CORS validation
+        // CORS headers will be removed by CorsHeaderRemovalFilter since API Gateway handles CORS
         registry.addEndpoint("/ws")
-                .setAllowedOriginPatterns("*") // Use patterns for better CORS handling
+                .setAllowedOriginPatterns("*") // Allow all origins to pass Spring's CORS validation
                 .withSockJS()
                 .setHeartbeatTime(25000) // Set heartbeat to 25 seconds
                 .setDisconnectDelay(5000); // Set disconnect delay to 5 seconds
         
         // Also register without SockJS for native WebSocket support
         registry.addEndpoint("/ws")
-                .setAllowedOriginPatterns("*");
-        registry.addEndpoint("/ws")
-                .setAllowedOrigins("*"); // Raw WebSocket
+                .setAllowedOriginPatterns("*"); // Allow all origins to pass Spring's CORS validation
     }
 }
