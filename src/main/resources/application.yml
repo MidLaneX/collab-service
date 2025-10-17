@@ -3,9 +3,9 @@ spring:
     name: collab-service
   
   datasource:
-    url: jdbc:postgresql://${COLLAB_DB_HOST:localhost}:${COLLAB_DB_PORT:5432}/${COLLAB_DB_NAME:collab_service_db}
+    url: jdbc:postgresql://${COLLAB_DB_HOST:34.172.22.171}:${COLLAB_DB_PORT:5432}/${COLLAB_DB_NAME:collab_service_db}
     username: ${COLLAB_DB_USERNAME:postgres}
-    password: ${COLLAB_DB_PASSWORD:postgres}
+    password: ${COLLAB_DB_PASSWORD:Postgres@110}
     driver-class-name: org.postgresql.Driver
   
   jpa:
